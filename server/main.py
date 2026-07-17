@@ -3,16 +3,22 @@ import json
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import google.generativeai as genai
+from dotenv import load_dotenv
+
+# Load biến môi trường từ file .env
+load_dotenv()
 
 # Khởi tạo FastAPI
 app = FastAPI(title="Rex AI Robot Server")
 
-# Lấy API Key từ biến môi trường
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+# Lấy API Key từ file .env (hoặc biến môi trường hệ thống)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")  # Dùng cho Giai đoạn 2
+
 if GEMINI_API_KEY:
     genai.configure(api_key=GEMINI_API_KEY)
 else:
-    print("CẢNH BÁO: Chưa thiết lập biến môi trường GEMINI_API_KEY")
+    print("⚠️  CẢNH BÁO: Chưa thiết lập GEMINI_API_KEY trong file .env")
 
 # Khởi tạo model Gemini Flash (Tối ưu tốc độ)
 # Note: Bạn có thể đổi sang 'gemini-2.0-flash' nếu Google đã ra mắt

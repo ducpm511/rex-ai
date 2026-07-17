@@ -6,6 +6,9 @@
 .vscode/
 .idea/
 
+# Environment Variables (API Keys - KHÔNG ĐƯỢC PUSH LÊN GITHUB)
+.env
+
 # Python (Server)
 __pycache__/
 *.py[cod]
