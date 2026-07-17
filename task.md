@@ -1,12 +1,12 @@
 # Danh sách tác vụ (Task List) - Robot Giáo Dục AI ESP32
 
 ## Giai đoạn 1: Server Text-Only (FastAPI + Gemini Validation)
-- [ ] Khởi tạo thư mục dự án server (Python)
-- [ ] Viết file `requirements.txt` (fastapi, uvicorn, google-generativeai, pydantic)
-- [ ] Cấu hình Pydantic Schema quy định Enum cho Emotion và Action
-- [ ] Viết logic gọi Gemini API, sử dụng Pydantic để ép kiểu JSON trả về.
-- [ ] Viết API endpoint `/ask-text` để test logic của AI.
-- [ ] Viết logic bảo vệ (Fallback/Cắt chuỗi) nếu AI trả về sai format hoặc quá dài.
+- [x] Khởi tạo thư mục dự án server (Python)
+- [x] Viết file `requirements.txt` (fastapi, uvicorn, google-generativeai, pydantic)
+- [x] Cấu hình Pydantic Schema quy định Enum cho Emotion và Action
+- [x] Viết logic gọi Gemini API, sử dụng Pydantic để ép kiểu JSON trả về.
+- [x] Viết API endpoint `/ask-text` để test logic của AI.
+- [x] Viết logic bảo vệ (Fallback/Cắt chuỗi) nếu AI trả về sai format hoặc quá dài.
 
 ## Giai đoạn 2: Server Full Audio (STT & TTS)
 - [ ] Thêm thư viện `groq`, `edge-tts` vào hệ thống.
