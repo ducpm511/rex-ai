@@ -10,6 +10,10 @@ private:
 
 public:
     void init() {
+#ifdef TFT_BL
+        pinMode(TFT_BL, OUTPUT);
+        digitalWrite(TFT_BL, HIGH); // Bật đèn nền (Backlight)
+#endif
         tft.init();
         tft.setRotation(1); // Xoay ngang (320x240)
         tft.fillScreen(TFT_BLACK);
@@ -84,8 +88,12 @@ public:
     }
 
     bool isTouched() {
+#ifdef TOUCH_CS
         uint16_t touchX = 0, touchY = 0;
-        return tft.getTouch(&touchX, &touchY);
+        return tft.getTouch(&touchX, &touchY, 200);
+#else
+        return false;
+#endif
     }
 };
 
