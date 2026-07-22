@@ -9,16 +9,18 @@
 - [x] Viết logic bảo vệ (Fallback/Cắt chuỗi) nếu AI trả về sai format hoặc quá dài.
 
 ## Giai đoạn 2: Server Full Audio (STT & TTS)
-- [ ] Thêm thư viện `groq`, `edge-tts` vào hệ thống.
-- [ ] Viết hàm gọi Groq API (STT) để chuyển file audio nhận được thành chữ.
-- [ ] Viết hàm gọi Edge-TTS sinh file MP3 tiếng Việt từ text của Gemini.
-- [ ] Viết hàm chuyển đổi file MP3 sang chuỗi Base64.
-- [ ] Viết API endpoint chính `/ask-audio` tổng hợp STT -> Gemini -> TTS -> trả về JSON hoàn chỉnh.
+- [x] Thêm thư viện `groq`, `edge-tts` vào hệ thống.
+- [x] Viết hàm gọi Groq API (STT) để chuyển file audio nhận được thành chữ.
+- [x] Viết hàm gọi Edge-TTS sinh file MP3 tiếng Việt từ text của Gemini.
+- [x] Viết hàm chuyển đổi file MP3 sang chuỗi Base64.
+- [x] Viết API endpoint chính `/ask-audio` tổng hợp STT -> Gemini -> TTS -> trả về JSON hoàn chỉnh.
+- [ ] ⏳ Lấy API Key (Gemini + Groq) và dán vào file `.env`
+- [ ] ⏳ Cài thư viện và chạy test server trên máy local
 
 ## Giai đoạn 3: Firmware ESP32 (Mạng & Giao tiếp)
-- [ ] Khởi tạo project PlatformIO cho board ESP32.
+- [ ] Khởi tạo project PlatformIO cho board ESP32-S3 (DIYMORE 2.8" TFT).
 - [ ] Thiết lập kết nối WiFi.
-- [ ] Lập trình luồng Nút bấm (Push-to-talk).
+- [ ] Lập trình luồng Nút bấm / Cảm ứng (Push-to-talk).
 - [ ] Viết hàm HTTP Client POST gửi file âm thanh thô lên Server Render.
 - [ ] Viết hàm Parse JSON (dùng `ArduinoJson`) và giải mã mảng Base64 về định dạng nhị phân.
 
