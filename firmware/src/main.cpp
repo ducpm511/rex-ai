@@ -81,6 +81,12 @@ void processServerResponse(const String& jsonPayload) {
 }
 
 void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
+    if (!wavData || wavSize <= 44) {
+        Serial.println("⚠️ Chưa thu âm được dữ liệu âm thanh!");
+        currentState = STATE_IDLE;
+        return;
+    }
+
     if (WiFi.status() != WL_CONNECTED) {
         display.showStatusText("Mat ket noi WiFi!", TFT_RED);
         currentState = STATE_IDLE;
@@ -105,7 +111,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 
     size_t totalLen = head.length() + wavSize + tail.length();
 
-    uint8_t* payload = (uint8_t*)ps_malloc(totalLen);
+    uint8_t* payload = (uint8_t*)malloc(totalLen);
     if (!payload) {
         Serial.println("Lỗi: Không đủ RAM ghép Multipart payload");
         currentState = STATE_IDLE;
@@ -128,7 +134,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         display.showStatusText("Loi gui Audio!", TFT_RED);
         delay(2000);
         display.drawFace("neutral");
-        display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
+        display.showStatusText("Nhan de noi!", TFT_GREEN);
         currentState = STATE_IDLE;
     }
 
@@ -136,24 +142,22 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 }
 
 void loop() {
-    // Hỗ trợ cả 2 cách: Chạm màn hình HOẶC Nhấn nút BOOT để nói
-    bool isTriggered = (digitalRead(BUTTON_PIN) == LOW || display.isTouched());
-
-    if (isTriggered && currentState == STATE_IDLE) {
+    // Nhấn giữ nút BOOT để thu âm
+    if (digitalRead(BUTTON_PIN) == LOW && currentState == STATE_IDLE) {
         delay(50); // Debounce
-        if (digitalRead(BUTTON_PIN) == LOW || display.isTouched()) {
+        if (digitalRead(BUTTON_PIN) == LOW) {
             currentState = STATE_RECORDING;
             display.drawFace("surprised");
             display.showStatusText("Dang nghe...", TFT_RED);
             audio.startRecording();
 
-            // Ấn/Chạm giữ để thu âm
-            while (digitalRead(BUTTON_PIN) == LOW || display.isTouched()) {
+            // Nhấn giữ nút để thu âm
+            while (digitalRead(BUTTON_PIN) == LOW) {
                 audio.recordChunk();
                 delay(10);
             }
 
-            // Người dùng nhả tay/thả nút -> Chuyển xử lý
+            // Nhả nút -> Chuyển xử lý
             currentState = STATE_PROCESSING;
             size_t wavSize = 0;
             uint8_t* wavData = audio.finalizeWAV(wavSize);
