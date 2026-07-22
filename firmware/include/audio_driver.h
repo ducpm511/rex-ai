@@ -30,12 +30,23 @@ private:
 
 public:
     void init() {
-        // Cấp phát bộ nhớ PSRAM cho Buffer âm thanh
+        // Cấp phát bộ nhớ PSRAM cho Buffer âm thanh (Fallback sang DRAM nếu không có PSRAM)
         if (psramFound()) {
             pcmBuffer = (uint8_t*)ps_malloc(maxBufferSize + 44);
-            Serial.println("✅ Đã cấp phát PSRAM Buffer cho Âm thanh");
-        } else {
-            Serial.println("❌ KHÔNG tìm thấy PSRAM! Cần ESP32-S3 N16R8!");
+            if (pcmBuffer) {
+                Serial.println("✅ Đã cấp phát PSRAM Buffer cho Âm thanh (320KB)");
+            }
+        }
+        
+        if (!pcmBuffer) {
+            // Nếu PSRAM không có hoặc lỗi, dùng 64KB Internal RAM đủ cho 2 giây thu âm
+            maxBufferSize = SAMPLE_RATE * 2 * 2; // 64KB
+            pcmBuffer = (uint8_t*)malloc(maxBufferSize + 44);
+            if (pcmBuffer) {
+                Serial.println("⚠️  PSRAM chưa bật -> Đã fallback dùng Internal DRAM (64KB - 2s thu âm)");
+            } else {
+                Serial.println("❌ Lỗi: Không thể cấp phát bộ nhớ cho âm thanh!");
+            }
         }
 
         initI2SMic();
@@ -79,6 +90,10 @@ public:
     }
 
     uint8_t* finalizeWAV(size_t& outSize) {
+        if (!pcmBuffer) {
+            outSize = 0;
+            return nullptr;
+        }
         Serial.printf("🎤 Thu âm hoàn tất: %d bytes\n", recordedBytes);
         
         WAVHeader header;
