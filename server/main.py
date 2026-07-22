@@ -195,33 +195,61 @@ async def ask_text(request: AskTextRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+async def call_gemini_multimodal_audio(audio_bytes: bytes, mime_type: str = "audio/wav") -> tuple[str, str, str, str]:
+    """Fallback: Gửi trực tiếp audio bytes tới Gemini nếu không có Groq API Key."""
+    audio_part = {
+        "mime_type": mime_type,
+        "data": audio_bytes
+    }
+    prompt = f"{SYSTEM_PROMPT}\n\nHãy nghe đoạn âm thanh tiếng Việt này của người dùng và trả về JSON theo đúng schema."
+
+    response = model.generate_content(
+        [prompt, audio_part],
+        generation_config=genai.GenerationConfig(
+            response_mime_type="application/json",
+        )
+    )
+
+    try:
+        ai_data = json.loads(response.text)
+    except json.JSONDecodeError:
+        logger.error(f"Gemini trả về JSON không hợp lệ khi nhận Audio: {response.text}")
+        return ("Giọng nói người dùng", "Xin lỗi, mình đang hơi bối rối.", "sad", "none")
+
+    answer, emotion, action = validate_gemini_output(ai_data)
+    transcript = ai_data.get("transcript", "Giọng nói người dùng")
+    return transcript, answer, emotion, action
+
+
 @app.post("/ask-audio", response_model=RobotResponse)
 async def ask_audio(file: UploadFile = File(...)):
-    """Endpoint chính cho ESP32: Nhận file audio WAV, trả về JSON đầy đủ.
-    Luồng: Audio -> Groq STT -> Gemini LLM -> gTTS -> MP3 Base64 JSON."""
+    """Endpoint chính cho ESP32: Nhận file audio WAV, trả về JSON đầy đủ."""
     if not GEMINI_API_KEY:
         raise HTTPException(status_code=500, detail="Gemini API Key is missing")
-    if not groq_client:
-        raise HTTPException(status_code=500, detail="Groq API Key is missing")
 
     try:
         # 0. Đọc file audio từ ESP32
         audio_bytes = await file.read()
         logger.info(f"🎤 Nhận file audio: {file.filename}, {len(audio_bytes)} bytes")
 
-        # 1. STT: Chuyển giọng nói thành text (Groq Whisper)
-        transcript = await call_groq_stt(audio_bytes, file.filename or "audio.wav")
+        transcript = ""
+        answer = ""
+        emotion = "neutral"
+        action = "none"
 
-        if not transcript:
-            return RobotResponse(
-                transcript="",
-                answer="Mình không nghe rõ, bạn nói lại nhé!",
-                emotion="surprised",
-                action="shrug",
-            )
+        # 1. Thử dùng Groq STT nếu có Key
+        if groq_client:
+            try:
+                transcript = await call_groq_stt(audio_bytes, file.filename or "audio.wav")
+                if transcript:
+                    answer, emotion, action = await call_gemini(transcript)
+            except Exception as ge:
+                logger.warning(f"Groq STT lỗi ({ge}), chuyển sang dùng Gemini Multimodal Audio...")
 
-        # 2. LLM: Hỏi Gemini
-        answer, emotion, action = await call_gemini(transcript)
+        # 2. Nếu không có Groq Key hoặc Groq lỗi -> Dùng Gemini Multimodal Audio trực tiếp!
+        if not answer:
+            transcript, answer, emotion, action = await call_gemini_multimodal_audio(audio_bytes)
+
         logger.info(f"🤖 AI: {answer} | emotion={emotion} | action={action}")
 
         # 3. TTS: Tạo giọng nói tiếng Việt (gTTS)
