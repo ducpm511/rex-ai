@@ -10,13 +10,16 @@ private:
 
 public:
     void init() {
-#ifdef TFT_BL
-        pinMode(TFT_BL, OUTPUT);
-        digitalWrite(TFT_BL, HIGH); // Bật đèn nền (Backlight)
-#endif
+        // Bật tất cả các chân Backlight LED tiềm năng trên bo ESP32-S3
+        int blPins[] = {15, 21, 38, 45, 4};
+        for (int pin : blPins) {
+            pinMode(pin, OUTPUT);
+            digitalWrite(pin, HIGH);
+        }
+
         tft.init();
         tft.setRotation(1); // Xoay ngang (320x240)
-        tft.fillScreen(TFT_BLACK);
+        tft.fillScreen(TFT_BLUE); // Tô nền xanh dương sáng test màn hình
         drawFace("neutral");
     }
 
