@@ -6,12 +6,12 @@
 // ============================================================
 // CẤU HÌNH MẠNG & SERVER
 // ============================================================
-#define WIFI_SSID     "YOUR_WIFI_SSID"
-#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+#define WIFI_SSID     "CodeSpace"
+#define WIFI_PASSWORD "CodeSpace2024"
 
 // Server API Endpoint (Đổi IP máy tính cá nhân khi test local)
 // Ví dụ: "http://192.168.1.10:8000/ask-audio"
-#define SERVER_URL    "http://192.168.1.100:8000/ask-audio"
+#define SERVER_URL    "https://rex-ai-mlc3.onrender.com/ask-audio"
 
 // ============================================================
 // CẤU HÌNH NGOẠI VI (PINOUT)
