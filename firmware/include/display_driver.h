@@ -82,6 +82,11 @@ public:
         tft.setTextDatum(TC_DATUM);
         tft.drawString(text, 160, 220, 2);
     }
+
+    bool isTouched() {
+        uint16_t touchX = 0, touchY = 0;
+        return tft.getTouch(&touchX, &touchY);
+    }
 };
 
 #endif // DISPLAY_DRIVER_H

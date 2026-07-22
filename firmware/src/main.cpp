@@ -40,7 +40,7 @@ void setup() {
 
     if (WiFi.status() == WL_CONNECTED) {
         Serial.println("\n✅ WiFi Connected: " + WiFi.localIP().toString());
-        display.showStatusText("Nhan de noi!", TFT_GREEN);
+        display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
     } else {
         Serial.println("\n❌ WiFi Connection Failed!");
         display.showStatusText("Loi WiFi!", TFT_RED);
@@ -76,7 +76,7 @@ void processServerResponse(const String& jsonPayload) {
 
     delay(2000);
     display.drawFace("neutral");
-    display.showStatusText("Nhan de noi!", TFT_GREEN);
+    display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
     currentState = STATE_IDLE;
 }
 
@@ -128,7 +128,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         display.showStatusText("Loi gui Audio!", TFT_RED);
         delay(2000);
         display.drawFace("neutral");
-        display.showStatusText("Nhan de noi!", TFT_GREEN);
+        display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
         currentState = STATE_IDLE;
     }
 
@@ -136,21 +136,24 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 }
 
 void loop() {
-    // Luồng Push-to-talk (Nút ấn giữ để nói)
-    if (digitalRead(BUTTON_PIN) == LOW && currentState == STATE_IDLE) {
+    // Hỗ trợ cả 2 cách: Chạm màn hình HOẶC Nhấn nút BOOT để nói
+    bool isTriggered = (digitalRead(BUTTON_PIN) == LOW || display.isTouched());
+
+    if (isTriggered && currentState == STATE_IDLE) {
         delay(50); // Debounce
-        if (digitalRead(BUTTON_PIN) == LOW) {
+        if (digitalRead(BUTTON_PIN) == LOW || display.isTouched()) {
             currentState = STATE_RECORDING;
             display.drawFace("surprised");
             display.showStatusText("Dang nghe...", TFT_RED);
             audio.startRecording();
 
-            while (digitalRead(BUTTON_PIN) == LOW) {
+            // Ấn/Chạm giữ để thu âm
+            while (digitalRead(BUTTON_PIN) == LOW || display.isTouched()) {
                 audio.recordChunk();
                 delay(10);
             }
 
-            // Người dùng nhả nút -> Chuyển xử lý
+            // Người dùng nhả tay/thả nút -> Chuyển xử lý
             currentState = STATE_PROCESSING;
             size_t wavSize = 0;
             uint8_t* wavData = audio.finalizeWAV(wavSize);
