@@ -1,14 +1,13 @@
 import os
 import json
 import base64
-import asyncio
 import logging
 from io import BytesIO
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from pydantic import BaseModel
 import google.generativeai as genai
 from groq import Groq
-import edge_tts
+from gtts import gTTS
 from dotenv import load_dotenv
 
 # Load biến môi trường từ file .env
@@ -19,7 +18,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("rex-ai")
 
 # Khởi tạo FastAPI
-app = FastAPI(title="Rex AI Robot Server", version="0.2.0")
+app = FastAPI(title="Rex AI Robot Server", version="0.3.0")
 
 # ============================================================
 # CẤU HÌNH API KEYS
@@ -38,15 +37,8 @@ else:
     groq_client = None
     logger.warning("⚠️  Chưa thiết lập GROQ_API_KEY trong file .env")
 
-# Khởi tạo model Gemini Flash
-model = genai.GenerativeModel('gemini-2.0-flash')
-
-# ============================================================
-# CẤU HÌNH GIỌNG NÓI TIẾNG VIỆT (Edge-TTS)
-# ============================================================
-# Giọng nữ miền Bắc: vi-VN-HoaiMyNeural
-# Giọng nam miền Bắc: vi-VN-NamMinhNeural
-TTS_VOICE = "vi-VN-HoaiMyNeural"
+# Khởi tạo model Gemini (Free Tier - gemini-3.1-flash-lite)
+model = genai.GenerativeModel('gemini-3.1-flash-lite')
 
 # ============================================================
 # SCHEMA & VALIDATION
@@ -113,7 +105,7 @@ async def call_gemini(user_text: str) -> tuple[str, str, str]:
 
     response = model.generate_content(
         prompt,
-        generation_config=genai.types.GenerationConfig(
+        generation_config=genai.GenerationConfig(
             response_mime_type="application/json",
         )
     )
@@ -144,17 +136,15 @@ async def call_groq_stt(audio_bytes: bytes, filename: str = "audio.wav") -> str:
     return transcript
 
 
-async def call_edge_tts(text: str) -> bytes:
-    """Gọi Edge-TTS để chuyển văn bản thành file MP3 tiếng Việt."""
-    communicate = edge_tts.Communicate(text, TTS_VOICE)
+def call_gtts(text: str) -> bytes:
+    """Dùng Google Text-to-Speech (gTTS) để chuyển văn bản thành file MP3 tiếng Việt.
+    gTTS miễn phí, ổn định, không bị chặn như Edge-TTS."""
     audio_buffer = BytesIO()
-
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_buffer.write(chunk["data"])
+    tts = gTTS(text=text, lang='vi', slow=False)
+    tts.write_to_fp(audio_buffer)
 
     mp3_bytes = audio_buffer.getvalue()
-    logger.info(f"🔊 TTS tạo file MP3: {len(mp3_bytes)} bytes")
+    logger.info(f"🔊 TTS (gTTS) tạo file MP3: {len(mp3_bytes)} bytes")
     return mp3_bytes
 
 
@@ -185,8 +175,8 @@ async def ask_text(request: AskTextRequest):
         answer, emotion, action = await call_gemini(request.text)
         logger.info(f"🤖 AI: {answer} | emotion={emotion} | action={action}")
 
-        # 2. Tạo giọng nói bằng Edge-TTS
-        mp3_bytes = await call_edge_tts(answer)
+        # 2. Tạo giọng nói bằng gTTS (Google TTS - miễn phí & ổn định)
+        mp3_bytes = call_gtts(answer)
 
         # 3. Mã hóa Base64
         audio_b64 = encode_audio_base64(mp3_bytes)
@@ -208,7 +198,7 @@ async def ask_text(request: AskTextRequest):
 @app.post("/ask-audio", response_model=RobotResponse)
 async def ask_audio(file: UploadFile = File(...)):
     """Endpoint chính cho ESP32: Nhận file audio WAV, trả về JSON đầy đủ.
-    Luồng: Audio -> Groq STT -> Gemini LLM -> Edge-TTS -> MP3 Base64 JSON."""
+    Luồng: Audio -> Groq STT -> Gemini LLM -> gTTS -> MP3 Base64 JSON."""
     if not GEMINI_API_KEY:
         raise HTTPException(status_code=500, detail="Gemini API Key is missing")
     if not groq_client:
@@ -234,8 +224,8 @@ async def ask_audio(file: UploadFile = File(...)):
         answer, emotion, action = await call_gemini(transcript)
         logger.info(f"🤖 AI: {answer} | emotion={emotion} | action={action}")
 
-        # 3. TTS: Tạo giọng nói tiếng Việt
-        mp3_bytes = await call_edge_tts(answer)
+        # 3. TTS: Tạo giọng nói tiếng Việt (gTTS)
+        mp3_bytes = call_gtts(answer)
 
         # 4. Encode Base64
         audio_b64 = encode_audio_base64(mp3_bytes)
