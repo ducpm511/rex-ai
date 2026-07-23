@@ -132,7 +132,7 @@ private:
 
         // --- Mic analog tích hợp ---
         writeReg(0x14, 0x1A); // Bật mic analog, max PGA gain
-        writeReg(0x16, 0x04); // Mic gain 24dB
+        writeReg(0x16, 0x06); // Mic gain 36dB (biên độ thu thực tế đang yếu nên tăng thêm)
         writeReg(0x17, 0xC8); // ADC volume 0dB
 
         // --- Âm lượng loa (dùng khi phát TTS sau này) ---

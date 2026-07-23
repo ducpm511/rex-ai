@@ -37,8 +37,12 @@ else:
     groq_client = None
     logger.warning("⚠️  Chưa thiết lập GROQ_API_KEY trong file .env")
 
-# Khởi tạo model Gemini (Free Tier - gemini-3.1-flash-lite)
-model = genai.GenerativeModel('gemini-3.1-flash-lite')
+# Model Gemini — có thể đổi qua biến môi trường trên Render mà không cần sửa code
+# (khi 1 model bị hết quota free tier, đổi GEMINI_MODEL/GEMINI_AUDIO_MODEL là xong)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+GEMINI_AUDIO_MODEL = os.getenv("GEMINI_AUDIO_MODEL", "gemini-2.5-flash")
+
+model = genai.GenerativeModel(GEMINI_MODEL)
 
 # ============================================================
 # SCHEMA & VALIDATION
@@ -196,7 +200,7 @@ async def ask_text(request: AskTextRequest):
 
 
 async def call_gemini_multimodal_audio(audio_bytes: bytes, mime_type: str = "audio/wav") -> tuple[str, str, str, str]:
-    """Fallback: Gửi trực tiếp audio bytes tới Gemini Multimodal Audio (gemini-2.0-flash)."""
+    """Fallback: Gửi trực tiếp audio bytes tới Gemini Multimodal Audio (GEMINI_AUDIO_MODEL)."""
     audio_part = {
         "mime_type": mime_type,
         "data": audio_bytes
@@ -210,7 +214,7 @@ Hãy nghe kĩ đoạn âm thanh tiếng Việt người dùng vừa nói trong f
   "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"
 }"""
 
-    multimodal_model = genai.GenerativeModel('gemini-2.0-flash')
+    multimodal_model = genai.GenerativeModel(GEMINI_AUDIO_MODEL)
     response = multimodal_model.generate_content(
         [prompt, audio_part],
         generation_config=genai.GenerationConfig(
