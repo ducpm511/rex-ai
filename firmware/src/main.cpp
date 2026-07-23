@@ -85,6 +85,8 @@ void processServerResponse(const String& jsonPayload) {
     currentState = STATE_IDLE;
 }
 
+#include <WiFiClientSecure.h>
+
 void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
     if (!wavData || wavSize <= 44) {
         Serial.println("⚠️ Chưa thu âm được dữ liệu âm thanh!");
@@ -101,8 +103,20 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
     display.showStatusText("Dang suy nghi...", TFT_YELLOW);
     display.drawFace("thinking");
 
+    WiFiClientSecure client;
+    client.setInsecure(); // Tắt kiểm tra SSL cert để kết nối HTTPS cực nhanh và ổn định
+
     HTTPClient http;
-    http.begin(SERVER_URL);
+    http.setTimeout(30000); // 30s timeout cho Render khi server vừa thức dậy từ sleep
+    http.setReuse(false);
+
+    if (!http.begin(client, SERVER_URL)) {
+        Serial.println("❌ HTTPClient.begin thất bại!");
+        display.drawFace("sad");
+        display.showStatusText("Loi ket noi HTTPS!", TFT_RED);
+        currentState = STATE_IDLE;
+        return;
+    }
     
     // Gửi Multipart Form Data
     String boundary = "------------------------RexAIBoundary";

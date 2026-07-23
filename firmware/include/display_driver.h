@@ -32,8 +32,9 @@ public:
         pinMode(45, OUTPUT);
         digitalWrite(45, HIGH);
 
-        // 2. Khởi tạo TFT
+        // 2. Khởi tạo TFT & Đảo ngược màu chuẩn (Inversion)
         tft.init();
+        tft.invertDisplay(true); // Đảo ngược màu giúp nền đen tuyền và mắt sáng rõ
         tft.setRotation(1); // Xoay ngang (320x240)
         tft.fillScreen(COL_BG);
 
