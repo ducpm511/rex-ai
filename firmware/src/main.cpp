@@ -53,8 +53,15 @@ void setup() {
 }
 
 void processServerResponse(const String& jsonPayload) {
+    // Dùng Filter để bỏ qua trường audio_base64 (tránh chiếm 100KB+ RAM gây lỗi NoMemory)
+    JsonDocument filter;
+    filter["transcript"] = true;
+    filter["answer"] = true;
+    filter["emotion"] = true;
+    filter["action"] = true;
+
     JsonDocument doc;
-    DeserializationError error = deserializeJson(doc, jsonPayload);
+    DeserializationError error = deserializeJson(doc, jsonPayload, DeserializationOption::Filter(filter));
 
     if (error) {
         Serial.print("Lỗi Parse JSON từ Server: ");
