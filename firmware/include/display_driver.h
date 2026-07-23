@@ -34,6 +34,9 @@ public:
 
         // 2. Khởi tạo TFT
         tft.init();
+        // Panel ILI9341V cần bật inversion để màu chuẩn (đen tuyền, trắng sáng).
+        // Nếu sau khi nạp mà màu bị ĐẢO NGƯỢC (nền trắng, mắt đen) thì đổi thành false.
+        tft.invertDisplay(true);
         tft.setRotation(1); // Xoay ngang (320x240)
         tft.fillScreen(COL_BG);
 
