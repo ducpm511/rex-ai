@@ -87,8 +87,22 @@ private:
         return Wire.endTransmission() == 0;
     }
 
+    uint8_t readReg(uint8_t reg) {
+        Wire.beginTransmission(ES8311_I2C_ADDR);
+        Wire.write(reg);
+        if (Wire.endTransmission(false) != 0) return 0xFF;
+        Wire.requestFrom((uint8_t)ES8311_I2C_ADDR, (uint8_t)1);
+        return Wire.available() ? Wire.read() : 0xFF;
+    }
+
     // Khởi tạo ES8311 cho 16kHz, MCLK=4.096MHz (256×Fs), I2S 16-bit, mic analog
     bool initES8311() {
+        // Kiểm tra chip ID (0xFD phải = 0x83, 0xFE phải = 0x11)
+        uint8_t id1 = readReg(0xFD);
+        uint8_t id2 = readReg(0xFE);
+        Serial.printf("🔎 ES8311 Chip ID: %02X %02X (mong đợi: 83 11)\n", id1, id2);
+        if (id1 != 0x83) return false;
+
         if (!writeReg(0x00, 0x1F)) return false; // Reset
         delay(20);
         writeReg(0x00, 0x00);

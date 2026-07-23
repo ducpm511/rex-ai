@@ -41,8 +41,10 @@
 #define I2S_MCLK           4   // Master Clock (BẮT BUỘC với ES8311)
 #define I2S_BCLK           5   // Bit Clock
 #define I2S_LRCK           7   // L/R Clock (Word Select)
-#define I2S_DOUT           6   // ESP32 -> ES8311 (phát loa)
-#define I2S_DIN            8   // ES8311 -> ESP32 (thu mic tích hợp)
+// ⚠️ Chiều dữ liệu theo BSP header (esp32_s3_es3c28p.h):
+//    BSP_I2S_DOUT=GPIO8 (ESP32 phát ra codec), BSP_I2S_DSIN=GPIO6 (ESP32 nhận từ codec)
+#define I2S_DOUT           8   // ESP32 -> ES8311 (phát loa)
+#define I2S_DIN            6   // ES8311 -> ESP32 (thu mic tích hợp)
 #define AMP_EN_PIN         1   // Bật amp loa: LOW = bật, HIGH = tắt
 
 // ============================================================
