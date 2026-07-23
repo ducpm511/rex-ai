@@ -12,6 +12,8 @@
 // Server API Endpoint (Đổi IP máy tính cá nhân khi test local)
 // Ví dụ: "http://192.168.1.10:8000/ask-audio"
 #define SERVER_URL    "https://rex-ai-mlc3.onrender.com/ask-audio"
+#define SERVER_HOST   "rex-ai-mlc3.onrender.com"
+#define SERVER_PATH   "/ask-audio"
 
 // ============================================================
 // CẤU HÌNH NGOẠI VI (PINOUT)
@@ -24,25 +26,29 @@
 #define TOUCH_INT          17
 #define FT6336_ADDR        0x38
 
-// Servo (Cánh tay)
-#define SERVO_LEFT_PIN     1   // Servo tay trái
-#define SERVO_RIGHT_PIN    2   // Servo tay phải
+// Servo (Cánh tay) — GPIO trống trên board: IO2, IO3, IO14, IO21
+// ⚠️ KHÔNG dùng GPIO 1 (là chân AMP_EN bật/tắt amp loa trên board!)
+#define SERVO_LEFT_PIN     2   // Servo tay trái  (cũ: 1 - trùng AMP_EN)
+#define SERVO_RIGHT_PIN    3   // Servo tay phải  (cũ: 2)
 
-// I2S Microphone (INMP441 - Thu âm)
-#define I2S_MIC_SCK        42  // Serial Clock
-#define I2S_MIC_WS         41  // Word Select (L/R)
-#define I2S_MIC_SD         40  // Serial Data
-
-// I2S Amplifier (MAX98357A - Phát loa)
-#define I2S_AMP_BCLK       5   // Bit Clock (tránh trùng GPIO 17 cảm ứng)
-#define I2S_AMP_LRC        6   // Left/Right Clock (tránh trùng GPIO 18 cảm ứng)
-#define I2S_AMP_DIN        7   // Data In
+// ============================================================
+// AUDIO: Codec ES8311 TÍCH HỢP TRÊN BOARD (mic + loa qua 1 codec)
+// Nguồn pin map: https://www.lcdwiki.com/2.8inch_ESP32-S3_Display
+// ES8311 điều khiển qua I2C (chung bus với cảm ứng: SDA=16, SCL=15)
+// ============================================================
+#define ES8311_I2C_ADDR    0x18
+#define I2S_MCLK           4   // Master Clock (BẮT BUỘC với ES8311)
+#define I2S_BCLK           5   // Bit Clock
+#define I2S_LRCK           7   // L/R Clock (Word Select)
+#define I2S_DOUT           6   // ESP32 -> ES8311 (phát loa)
+#define I2S_DIN            8   // ES8311 -> ESP32 (thu mic tích hợp)
+#define AMP_EN_PIN         1   // Bật amp loa: LOW = bật, HIGH = tắt
 
 // ============================================================
 // CẤU HÌNH BỘ NHỚ & ÂM THANH
 // ============================================================
 #define SAMPLE_RATE        16000  // 16kHz Mono 16-bit
-#define RECORD_TIME_MAX_SEC 10    // Tối đa 10 giây thu âm
+#define RECORD_TIME_MAX_SEC 5     // Tối đa 5 giây (board KHÔNG có PSRAM, buffer nằm ở SRAM nội)
 
 // Trạng thái Robot (State Machine)
 enum RobotState {
