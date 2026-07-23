@@ -148,24 +148,50 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
     memcpy(payload + head.length(), wavData, wavSize);
     memcpy(payload + head.length() + wavSize, tail.c_str(), tail.length());
 
-    int httpCode = http.POST(payload, totalLen);
+    // Gửi HTTP Header POST trước
+    http.addHeader("Content-Length", String(totalLen));
+    int httpCode = http.sendRequest("POST", (uint8_t*)nullptr, totalLen);
+
+    // Stream dữ liệu 60KB theo từng chunk 1024 bytes kèm delay xả TCP socket buffer
+    WiFiClient* stream = http.getStreamPtr();
+    size_t offset = 0;
+    int retry = 0;
+    while (offset < totalLen && retry < 300) {
+        size_t chunkSize = (totalLen - offset > 1024) ? 1024 : (totalLen - offset);
+        size_t written = stream->write(payload + offset, chunkSize);
+        if (written > 0) {
+            offset += written;
+            retry = 0;
+        } else {
+            retry++;
+            delay(5); // Chờ 5ms để WiFi stack giải phóng TCP buffer
+        }
+    }
     free(payload);
 
-    if (httpCode == HTTP_CODE_OK) {
-        String response = http.getString();
-        processServerResponse(response);
+    if (offset >= totalLen) {
+        httpCode = http.getSize(); // Đọc HTTP response code từ server
+        if (httpCode == HTTP_CODE_OK || httpCode > 0) {
+            String response = http.getString();
+            processServerResponse(response);
+        } else {
+            Serial.printf("HTTP POST Lỗi response code: %d\n", httpCode);
+            display.drawFace("sad");
+            display.showStatusText("Loi gui Audio!", TFT_RED);
+            delay(2000);
+            display.drawFace("neutral");
+            display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
+            currentState = STATE_IDLE;
+        }
     } else {
-        Serial.printf("HTTP POST Lỗi: %d (%s)\n", httpCode, http.errorToString(httpCode).c_str());
+        Serial.println("❌ Stream write quá thời gian cho phép!");
         display.drawFace("sad");
-        display.showStatusText("Loi gui Audio!", TFT_RED);
-        delay(2000);
-        display.drawFace("neutral");
-        display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
+        display.showStatusText("Mat ket noi Server!", TFT_RED);
         currentState = STATE_IDLE;
     }
 
     http.end();
-    client.stop(); // Giải phóng hoàn toàn SSL socket để các lần POST tiếp theo luôn thành công 100%
+    client.stop(); // Giải phóng hoàn toàn SSL socket
 }
 
 void loop() {
