@@ -196,14 +196,22 @@ async def ask_text(request: AskTextRequest):
 
 
 async def call_gemini_multimodal_audio(audio_bytes: bytes, mime_type: str = "audio/wav") -> tuple[str, str, str, str]:
-    """Fallback: Gửi trực tiếp audio bytes tới Gemini nếu không có Groq API Key."""
+    """Fallback: Gửi trực tiếp audio bytes tới Gemini Multimodal Audio (gemini-2.0-flash)."""
     audio_part = {
         "mime_type": mime_type,
         "data": audio_bytes
     }
-    prompt = f"{SYSTEM_PROMPT}\n\nHãy nghe đoạn âm thanh tiếng Việt này của người dùng và trả về JSON theo đúng schema."
+    prompt = """Bạn là robot giáo dục thân thiện nói tiếng Việt.
+Hãy nghe kĩ đoạn âm thanh tiếng Việt người dùng vừa nói trong file audio và trả về JSON chuẩn schema:
+{
+  "transcript": "chép lại chính xác câu tiếng Việt người dùng vừa nói trong file audio",
+  "text": "câu trả lời ngắn gọn (tối đa 3 câu tiếng Việt, tự nhiên, phù hợp học sinh)",
+  "emotion": "neutral" | "happy" | "thinking" | "surprised" | "sad",
+  "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"
+}"""
 
-    response = model.generate_content(
+    multimodal_model = genai.GenerativeModel('gemini-2.0-flash')
+    response = multimodal_model.generate_content(
         [prompt, audio_part],
         generation_config=genai.GenerationConfig(
             response_mime_type="application/json",
@@ -213,8 +221,8 @@ async def call_gemini_multimodal_audio(audio_bytes: bytes, mime_type: str = "aud
     try:
         ai_data = json.loads(response.text)
     except json.JSONDecodeError:
-        logger.error(f"Gemini trả về JSON không hợp lệ khi nhận Audio: {response.text}")
-        return ("Giọng nói người dùng", "Xin lỗi, mình đang hơi bối rối.", "sad", "none")
+        logger.error(f"Gemini Audio trả về JSON không hợp lệ: {response.text}")
+        return ("Giọng nói người dùng", "Xin lỗi, mình chưa nghe rõ.", "sad", "none")
 
     answer, emotion, action = validate_gemini_output(ai_data)
     transcript = ai_data.get("transcript", "Giọng nói người dùng")
