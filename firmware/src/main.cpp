@@ -15,12 +15,15 @@ AudioDriver audio;
 
 RobotState currentState = STATE_IDLE;
 
+unsigned long lastBlink = 0;
+unsigned long blinkInterval = 3500;
+
 void setup() {
     Serial.begin(115200);
     delay(1000);
-    Serial.println("\n🤖 Khởi động Rex AI Firmware...");
+    Serial.println("\n🤖 Khởi động Rex AI Firmware (Board ES3C28P)...");
 
-    // 1. Khởi tạo Màn hình & Servo & Audio
+    // 1. Khởi tạo Màn hình (ILI9341V + FT6336G) & Servo & Audio
     display.init();
     servo.init();
     audio.init();
@@ -40,11 +43,13 @@ void setup() {
 
     if (WiFi.status() == WL_CONNECTED) {
         Serial.println("\n✅ WiFi Connected: " + WiFi.localIP().toString());
-        display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
+        display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
     } else {
         Serial.println("\n❌ WiFi Connection Failed!");
         display.showStatusText("Loi WiFi!", TFT_RED);
     }
+
+    lastBlink = millis();
 }
 
 void processServerResponse(const String& jsonPayload) {
@@ -76,7 +81,7 @@ void processServerResponse(const String& jsonPayload) {
 
     delay(2000);
     display.drawFace("neutral");
-    display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
+    display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
     currentState = STATE_IDLE;
 }
 
@@ -134,7 +139,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         display.showStatusText("Loi gui Audio!", TFT_RED);
         delay(2000);
         display.drawFace("neutral");
-        display.showStatusText("Nhan de noi!", TFT_GREEN);
+        display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
         currentState = STATE_IDLE;
     }
 
@@ -142,22 +147,31 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 }
 
 void loop() {
-    // Nhấn giữ nút BOOT để thu âm
-    if (digitalRead(BUTTON_PIN) == LOW && currentState == STATE_IDLE) {
+    // 1. Chớp mắt định kỳ ở trạng thái IDLE
+    if (currentState == STATE_IDLE && millis() - lastBlink > blinkInterval) {
+        display.blink();
+        lastBlink = millis();
+        blinkInterval = random(2500, 5000);
+    }
+
+    // 2. Kích hoạt thu âm bằng Nút BOOT hoặc Chạm cảm ứng FT6336G
+    bool isTriggered = (digitalRead(BUTTON_PIN) == LOW || display.isTouched());
+
+    if (isTriggered && currentState == STATE_IDLE) {
         delay(50); // Debounce
-        if (digitalRead(BUTTON_PIN) == LOW) {
+        if (digitalRead(BUTTON_PIN) == LOW || display.isTouched()) {
             currentState = STATE_RECORDING;
             display.drawFace("surprised");
             display.showStatusText("Dang nghe...", TFT_RED);
             audio.startRecording();
 
-            // Nhấn giữ nút để thu âm
-            while (digitalRead(BUTTON_PIN) == LOW) {
+            // Nhấn/Chạm giữ để thu âm
+            while (digitalRead(BUTTON_PIN) == LOW || display.isTouched()) {
                 audio.recordChunk();
                 delay(10);
             }
 
-            // Nhả nút -> Chuyển xử lý
+            // Nhả nút/thả tay -> Chuyển xử lý
             currentState = STATE_PROCESSING;
             size_t wavSize = 0;
             uint8_t* wavData = audio.finalizeWAV(wavSize);

@@ -1,102 +1,169 @@
 #ifndef DISPLAY_DRIVER_H
 #define DISPLAY_DRIVER_H
 
+#include <SPI.h>
 #include <TFT_eSPI.h>
+#include <Wire.h>
 #include "config.h"
+
+// ---- Màu sắc khuôn mặt ----
+#define COL_BG     TFT_BLACK
+#define COL_EYE_BG 0xE71C   // Xám trắng nhạt (nền mắt)
+#define COL_IRIS   0x10D2   // Xanh dương đậm (tròng mắt)
+#define COL_HILITE TFT_WHITE
+#define COL_MOUTH  0xE71C
 
 class DisplayDriver {
 private:
     TFT_eSPI tft = TFT_eSPI();
 
+    // ---- Vị trí khuôn mặt (Màn hình 320x240) ----
+    const int eyeY  = 82;
+    const int eyeLx = 100, eyeRx = 220;
+    const int eyeR   = 44;
+    const int irisR  = 26;
+    const int hiliteR = 9;
+
+    const int mouthCx = 160, mouthCy = 172;
+
 public:
     void init() {
-        // Bật tất cả các chân Backlight LED tiềm năng trên bo ESP32-S3
-        int blPins[] = {15, 21, 38, 45, 4};
-        for (int pin : blPins) {
-            pinMode(pin, OUTPUT);
-            digitalWrite(pin, HIGH);
-        }
+        // 1. Bật đèn nền màn hình (GPIO 45 trên ES3C28P)
+        pinMode(45, OUTPUT);
+        digitalWrite(45, HIGH);
 
+        // 2. Khởi tạo TFT
         tft.init();
         tft.setRotation(1); // Xoay ngang (320x240)
-        tft.fillScreen(TFT_BLUE); // Tô nền xanh dương sáng test màn hình
+        tft.fillScreen(COL_BG);
+
+        // 3. Khởi tạo & Reset Cảm ứng FT6336G qua I2C
+        pinMode(TOUCH_RST, OUTPUT);
+        digitalWrite(TOUCH_RST, LOW);
+        delay(20);
+        digitalWrite(TOUCH_RST, HIGH);
+        delay(50);
+        Wire.begin(TOUCH_SDA, TOUCH_SCL);
+
+        // 4. Vẽ mặt mặc định
         drawFace("neutral");
     }
 
-    void drawFace(const String& emotion) {
-        tft.fillScreen(TFT_BLACK);
+    // ----------- Đọc toạ độ chạm từ FT6336G qua I2C -----------
+    bool readTouch(int16_t &x, int16_t &y) {
+        Wire.beginTransmission(FT6336_ADDR);
+        Wire.write(0x02); // Thanh ghi số điểm chạm
+        if (Wire.endTransmission(false) != 0) return false;
+        Wire.requestFrom((uint8_t)FT6336_ADDR, (uint8_t)1);
+        if (!Wire.available()) return false;
+        uint8_t touchPoints = Wire.read();
+        if (touchPoints == 0) return false;
 
-        if (emotion == "happy") {
-            // Mắt cong cười (Hình cầu vồng)
-            tft.drawCircle(100, 100, 30, TFT_YELLOW);
-            tft.drawCircle(220, 100, 30, TFT_YELLOW);
-            tft.fillRect(70, 100, 65, 35, TFT_BLACK);
-            tft.fillRect(190, 100, 65, 35, TFT_BLACK);
-            
-            // Miệng nụ cười to
-            tft.drawCircle(160, 150, 45, TFT_CYAN);
-            tft.fillRect(110, 100, 100, 50, TFT_BLACK);
-        }
-        else if (emotion == "thinking") {
-            // Mắt 1 to 1 nhỏ (Nhướng mày suy nghĩ)
-            tft.fillCircle(100, 90, 35, TFT_WHITE);
-            tft.fillCircle(220, 110, 25, TFT_WHITE);
-            
-            // Nòng đen mắt nhìn lên trên
-            tft.fillCircle(100, 80, 15, TFT_BLACK);
-            tft.fillCircle(220, 100, 10, TFT_BLACK);
-            
-            // Miệng đường thẳng nằm ngang
-            tft.fillRect(130, 170, 60, 8, TFT_WHITE);
-        }
-        else if (emotion == "surprised") {
-            // Mắt to tròn kinh ngạc
-            tft.fillCircle(90, 95, 40, TFT_CYAN);
-            tft.fillCircle(230, 95, 40, TFT_CYAN);
-            tft.fillCircle(90, 95, 18, TFT_BLACK);
-            tft.fillCircle(230, 95, 18, TFT_BLACK);
-            
-            // Miệng hình tròn chữ O
-            tft.fillCircle(160, 175, 22, TFT_MAGENTA);
-        }
-        else if (emotion == "sad") {
-            // Mắt buồn (Có mi mắt che rủ xuống)
-            tft.fillCircle(100, 100, 30, TFT_BLUE);
-            tft.fillCircle(220, 100, 30, TFT_BLUE);
-            tft.fillTriangle(60, 70, 140, 70, 100, 105, TFT_BLACK);
-            tft.fillTriangle(180, 70, 260, 70, 220, 105, TFT_BLACK);
-            
-            // Miệng uốn cong xuống
-            tft.drawCircle(160, 190, 40, TFT_WHITE);
-            tft.fillRect(110, 190, 100, 45, TFT_BLACK);
-        }
-        else { // "neutral" hoặc mặc định
-            // Mắt tròn bình thường
-            tft.fillCircle(100, 100, 32, TFT_GREEN);
-            tft.fillCircle(220, 100, 32, TFT_GREEN);
-            tft.fillCircle(100, 100, 14, TFT_BLACK);
-            tft.fillCircle(220, 100, 14, TFT_BLACK);
-            
-            // Miệng nụ cười nhẹ
-            tft.drawCircle(160, 150, 30, TFT_WHITE);
-            tft.fillRect(120, 120, 80, 30, TFT_BLACK);
-        }
-    }
+        Wire.beginTransmission(FT6336_ADDR);
+        Wire.write(0x03); // Thanh ghi XH của điểm chạm 1
+        if (Wire.endTransmission(false) != 0) return false;
+        Wire.requestFrom((uint8_t)FT6336_ADDR, (uint8_t)4);
+        if (Wire.available() < 4) return false;
+        uint8_t xh = Wire.read();
+        uint8_t xl = Wire.read();
+        uint8_t yh = Wire.read();
+        uint8_t yl = Wire.read();
 
-    void showStatusText(const char* text, uint16_t color = TFT_WHITE) {
-        tft.fillRect(0, 215, 320, 25, TFT_BLACK);
-        tft.setTextColor(color, TFT_BLACK);
-        tft.setTextDatum(TC_DATUM);
-        tft.drawString(text, 160, 220, 2);
+        x = ((xh & 0x0F) << 8) | xl;
+        y = ((yh & 0x0F) << 8) | yl;
+        return true;
     }
 
     bool isTouched() {
-#ifdef TOUCH_CS
-        uint16_t touchX = 0, touchY = 0;
-        return tft.getTouch(&touchX, &touchY, 200);
-#else
-        return false;
-#endif
+        int16_t tx, ty;
+        return readTouch(tx, ty);
+    }
+
+    // ----------- Vẽ một con mắt -----------
+    void drawEye(int cx, int cy, int offsetX = 0, int offsetY = 0) {
+        tft.fillCircle(cx, cy, eyeR, COL_EYE_BG);
+        tft.fillCircle(cx + offsetX, cy + offsetY, irisR, COL_IRIS);
+        tft.fillCircle(cx + offsetX - irisR / 2, cy + offsetY - irisR / 2, hiliteR, COL_HILITE);
+    }
+
+    // ----------- Vẽ miệng nụ cười lưỡi liềm -----------
+    void drawMouth() {
+        tft.fillEllipse(mouthCx, mouthCy + 12, 50, 26, COL_MOUTH);
+        tft.fillEllipse(mouthCx, mouthCy - 8,  52, 26, COL_BG);
+    }
+
+    // ----------- Vẽ các biểu cảm khuôn mặt -----------
+    void drawFace(const String& emotion) {
+        tft.fillScreen(COL_BG);
+
+        if (emotion == "happy") {
+            // Mắt cong híp cười
+            tft.fillEllipse(eyeLx, eyeY + 12, eyeR - 4, eyeR - 18, COL_EYE_BG);
+            tft.fillEllipse(eyeRx, eyeY + 12, eyeR - 4, eyeR - 18, COL_EYE_BG);
+            // Miệng cười rộng
+            tft.fillEllipse(mouthCx, mouthCy + 10, 56, 30, COL_MOUTH);
+            tft.fillEllipse(mouthCx, mouthCy - 6,  58, 30, COL_BG);
+        }
+        else if (emotion == "thinking") {
+            // Nòng đen mắt nhìn lên góc
+            drawEye(eyeLx, eyeY, 8, -12);
+            drawEye(eyeRx, eyeY, 8, -12);
+            // Miệng nằm ngang
+            tft.fillRect(mouthCx - 30, mouthCy, 60, 6, COL_MOUTH);
+        }
+        else if (emotion == "surprised") {
+            // Mắt to tròn mở to
+            tft.fillCircle(eyeLx, eyeY, eyeR + 4, COL_EYE_BG);
+            tft.fillCircle(eyeRx, eyeY, eyeR + 4, COL_EYE_BG);
+            tft.fillCircle(eyeLx, eyeY, irisR, COL_IRIS);
+            tft.fillCircle(eyeRx, eyeY, irisR, COL_IRIS);
+            tft.fillCircle(eyeLx - 8, eyeY - 8, hiliteR, COL_HILITE);
+            tft.fillCircle(eyeRx - 8, eyeY - 8, hiliteR, COL_HILITE);
+            // Miệng hình tròn chữ O
+            tft.fillCircle(mouthCx, mouthCy + 5, 20, COL_MOUTH);
+            tft.fillCircle(mouthCx, mouthCy + 5, 12, COL_BG);
+        }
+        else if (emotion == "sad") {
+            // Mắt buồn với mi rủ
+            drawEye(eyeLx, eyeY);
+            drawEye(eyeRx, eyeY);
+            tft.fillTriangle(eyeLx - eyeR, eyeY - eyeR, eyeLx + eyeR, eyeY - eyeR, eyeLx, eyeY - 10, COL_BG);
+            tft.fillTriangle(eyeRx - eyeR, eyeY - eyeR, eyeRx + eyeR, eyeY - eyeR, eyeRx, eyeY - 10, COL_BG);
+            // Miệng mếu uốn cong xuống
+            tft.fillEllipse(mouthCx, mouthCy + 10, 48, 24, COL_BG);
+            tft.fillEllipse(mouthCx, mouthCy + 16, 46, 22, COL_MOUTH);
+        }
+        else { // "neutral" hoặc mặc định
+            drawEye(eyeLx, eyeY);
+            drawEye(eyeRx, eyeY);
+            drawMouth();
+        }
+    }
+
+    // ----------- Hiệu ứng chớp mắt -----------
+    void blink() {
+        tft.fillRoundRect(eyeLx - eyeR, eyeY - 6, eyeR * 2, 12, 6, COL_BG);
+        tft.fillRoundRect(eyeRx - eyeR, eyeY - 6, eyeR * 2, 12, 6, COL_BG);
+        tft.fillRoundRect(eyeLx - eyeR, eyeY - 3, eyeR * 2, 6, 3, COL_EYE_BG);
+        tft.fillRoundRect(eyeRx - eyeR, eyeY - 3, eyeR * 2, 6, 3, COL_EYE_BG);
+        delay(150);
+        drawEye(eyeLx, eyeY);
+        drawEye(eyeRx, eyeY);
+    }
+
+    // ----------- Phản ứng vui vẻ khi chạm ----------
+    void happyReaction() {
+        drawFace("happy");
+        delay(400);
+        drawFace("neutral");
+    }
+
+    // ----------- Thanh trạng thái chữ phía dưới -----------
+    void showStatusText(const char* text, uint16_t color = TFT_WHITE) {
+        tft.fillRect(0, 215, 320, 25, COL_BG);
+        tft.setTextColor(color, COL_BG);
+        tft.setTextDatum(TC_DATUM);
+        tft.drawString(text, 160, 220, 2);
     }
 };
 

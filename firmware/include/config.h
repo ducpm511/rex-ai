@@ -17,6 +17,13 @@
 // CẤU HÌNH NGOẠI VI (PINOUT)
 #define BUTTON_PIN         0   // Nút bấm Push-to-talk (mặc định nút BOOT trên ESP32)
 
+// Cảm ứng FT6336G (I2C trên ES3C28P)
+#define TOUCH_SDA          16
+#define TOUCH_SCL          15
+#define TOUCH_RST          18
+#define TOUCH_INT          17
+#define FT6336_ADDR        0x38
+
 // Servo (Cánh tay)
 #define SERVO_LEFT_PIN     1   // Servo tay trái
 #define SERVO_RIGHT_PIN    2   // Servo tay phải
