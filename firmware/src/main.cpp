@@ -20,6 +20,10 @@ unsigned long blinkInterval = 3500;
 
 void playTTS(const char* text); // định nghĩa phía dưới (cần ChunkedStream)
 
+// Câu cần phát loa — hoãn tới khi ĐÃ ĐÓNG kết nối SSL của /ask-audio,
+// vì RAM không đủ cho 2 phiên TLS cùng lúc (esp-sha alloc fail)
+String pendingTTS = "";
+
 void setup() {
     Serial.begin(115200);
     delay(1000);
@@ -92,13 +96,9 @@ void processServerResponse(Stream& body) {
     currentState = STATE_SPEAKING;
     servo.executeAction(String(action));
 
-    // 3. Tải MP3 từ endpoint /tts và phát qua loa
-    playTTS(answer);
-
-    delay(2000);
-    display.drawFace("neutral");
-    display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
-    currentState = STATE_IDLE;
+    // 3. Ghi nhớ câu cần phát loa — sendAudioToServer sẽ phát SAU KHI
+    // đóng kết nối SSL hiện tại (tránh 2 phiên TLS cùng lúc gây hết RAM)
+    pendingTTS = answer;
 }
 
 #include <WiFiClientSecure.h>
@@ -340,8 +340,21 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         } else {
             processServerResponse(client);
         }
+        client.stop(); // Đóng SSL /ask-audio TRƯỚC khi mở SSL /tts (RAM chỉ đủ 1 phiên TLS)
+
+        // 8. Phát giọng nói qua loa (nếu có)
+        if (pendingTTS.length() > 0) {
+            playTTS(pendingTTS.c_str());
+            pendingTTS = "";
+        }
+
+        delay(1000);
+        display.drawFace("neutral");
+        display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
+        currentState = STATE_IDLE;
     } else {
         Serial.printf("❌ HTTP POST Lỗi: %d\n", statusCode);
+        client.stop();
         display.drawFace("sad");
         display.showStatusText("Loi gui Audio!", TFT_RED);
         delay(2000);
@@ -349,8 +362,6 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
         currentState = STATE_IDLE;
     }
-
-    client.stop(); // Giải phóng hoàn toàn kết nối SSL socket
 }
 
 void loop() {
