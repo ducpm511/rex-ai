@@ -154,6 +154,17 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 
     // Stream dữ liệu 60KB theo từng chunk 1024 bytes kèm delay xả TCP socket buffer
     WiFiClient* stream = http.getStreamPtr();
+    if (!stream) {
+        Serial.println("❌ Lỗi: Không thể lấy stream pointer từ HTTPClient");
+        free(payload);
+        http.end();
+        client.stop();
+        display.drawFace("sad");
+        display.showStatusText("Loi ket noi SSL!", TFT_RED);
+        currentState = STATE_IDLE;
+        return;
+    }
+
     size_t offset = 0;
     int retry = 0;
     while (offset < totalLen && retry < 300) {
