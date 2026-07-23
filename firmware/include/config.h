@@ -34,9 +34,9 @@
 #define I2S_MIC_SD         40  // Serial Data
 
 // I2S Amplifier (MAX98357A - Phát loa)
-#define I2S_AMP_BCLK       17  // Bit Clock
-#define I2S_AMP_LRC        18  // Left/Right Clock
-#define I2S_AMP_DIN        8   // Data In
+#define I2S_AMP_BCLK       5   // Bit Clock (tránh trùng GPIO 17 cảm ứng)
+#define I2S_AMP_LRC        6   // Left/Right Clock (tránh trùng GPIO 18 cảm ứng)
+#define I2S_AMP_DIN        7   // Data In
 
 // ============================================================
 // CẤU HÌNH BỘ NHỚ & ÂM THANH

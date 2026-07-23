@@ -165,6 +165,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
     }
 
     http.end();
+    client.stop(); // Giải phóng hoàn toàn SSL socket để các lần POST tiếp theo luôn thành công 100%
 }
 
 void loop() {
