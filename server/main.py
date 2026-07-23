@@ -3,7 +3,7 @@ import json
 import base64
 import logging
 from io import BytesIO
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response
 from pydantic import BaseModel
 import google.generativeai as genai
 from groq import Groq
@@ -270,4 +270,20 @@ async def ask_audio(file: UploadFile = File(...)):
 
     except Exception as e:
         logger.error(f"Lỗi /ask-audio: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/tts")
+async def tts(text: str):
+    """Trả về MP3 THÔ cho ESP32 phát loa trực tiếp.
+
+    ESP32-S3 trên board ES3C28P không có PSRAM nên không thể nhận
+    audio_base64 (~100KB) trong JSON. Firmware gọi endpoint này riêng
+    sau khi nhận câu trả lời, tải MP3 thẳng vào buffer và phát.
+    """
+    try:
+        mp3_bytes = call_gtts(text)
+        return Response(content=mp3_bytes, media_type="audio/mpeg")
+    except Exception as e:
+        logger.error(f"Lỗi /tts: {e}")
         raise HTTPException(status_code=500, detail=str(e))

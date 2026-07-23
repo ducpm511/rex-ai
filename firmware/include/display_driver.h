@@ -7,11 +7,11 @@
 #include "config.h"
 
 // ---- Màu sắc khuôn mặt ----
-#define COL_BG     TFT_BLACK
-#define COL_EYE_BG 0xE71C   // Xám trắng nhạt (nền mắt)
-#define COL_IRIS   0x10D2   // Xanh dương đậm (tròng mắt)
-#define COL_HILITE TFT_WHITE
-#define COL_MOUTH  0xE71C
+#define COL_BG     TFT_BLACK   // Nền đen tuyền
+#define COL_EYE_BG TFT_WHITE   // Mắt trắng
+#define COL_IRIS   0x1C9F      // Con ngươi xanh dương sáng
+#define COL_HILITE TFT_WHITE   // Điểm sáng highlight
+#define COL_MOUTH  TFT_WHITE   // Miệng trắng
 
 class DisplayDriver {
 private:

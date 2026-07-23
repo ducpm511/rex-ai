@@ -18,6 +18,8 @@ RobotState currentState = STATE_IDLE;
 unsigned long lastBlink = 0;
 unsigned long blinkInterval = 3500;
 
+void playTTS(const char* text); // định nghĩa phía dưới (cần ChunkedStream)
+
 void setup() {
     Serial.begin(115200);
     delay(1000);
@@ -79,6 +81,7 @@ void processServerResponse(Stream& body) {
     const char* emotion = doc["emotion"] | "neutral";
     const char* action = doc["action"] | "none";
 
+    Serial.printf("📝 Server nghe được: '%s'\n", transcript);
     Serial.printf("🤖 Response: Text='%s' | Emotion='%s' | Action='%s'\n", answer, emotion, action);
 
     // 1. Đổi khuôn mặt theo Emotion
@@ -88,6 +91,9 @@ void processServerResponse(Stream& body) {
     // 2. Chạy hành động Servo
     currentState = STATE_SPEAKING;
     servo.executeAction(String(action));
+
+    // 3. Tải MP3 từ endpoint /tts và phát qua loa
+    playTTS(answer);
 
     delay(2000);
     display.drawFace("neutral");
@@ -137,7 +143,105 @@ public:
     }
     int available() override { return done ? 0 : src.available(); }
     size_t write(uint8_t) override { return 0; }
+    bool finished() { return done; }
 };
+
+// ============================================================
+// Phát giọng nói: GET /tts?text=... -> tải MP3 thô vào buffer thu âm
+// (đang rảnh sau khi gửi WAV) -> giải mã và phát qua loa ES8311
+// ============================================================
+String urlEncode(const char* s) {
+    String out;
+    char buf[5];
+    while (*s) {
+        uint8_t c = (uint8_t)*s++;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            out += (char)c;
+        } else {
+            snprintf(buf, sizeof(buf), "%%%02X", c);
+            out += buf;
+        }
+    }
+    return out;
+}
+
+void playTTS(const char* text) {
+    if (WiFi.status() != WL_CONNECTED || !text || !text[0]) return;
+
+    uint8_t* mp3Buf = audio.getBuffer();
+    size_t cap = audio.getBufferCapacity();
+    if (!mp3Buf || cap == 0) return;
+
+    WiFiClientSecure client;
+    client.setInsecure();
+    client.setTimeout(30000);
+
+    if (!client.connect(SERVER_HOST, 443)) {
+        Serial.println("❌ TTS: Kết nối HTTPS thất bại!");
+        return;
+    }
+
+    String path = String(SERVER_PATH_TTS) + "?text=" + urlEncode(text);
+    client.print("GET " + path + " HTTP/1.1\r\n");
+    client.print("Host: " SERVER_HOST "\r\n");
+    client.print("User-Agent: ESP32-S3\r\n");
+    client.print("Connection: close\r\n\r\n");
+
+    unsigned long startWait = millis();
+    while (client.connected() && !client.available() && millis() - startWait < 30000) {
+        delay(50);
+    }
+
+    // Đọc status + headers
+    String statusLine = client.readStringUntil('\n');
+    int statusCode = 0;
+    int spacePos = statusLine.indexOf(' ');
+    if (spacePos > 0) statusCode = statusLine.substring(spacePos + 1).toInt();
+
+    bool isChunked = false;
+    long contentLen = -1;
+    while (true) {
+        String line = client.readStringUntil('\n');
+        line.trim();
+        if (line.length() == 0) break;
+        line.toLowerCase();
+        if (line.startsWith("transfer-encoding:") && line.indexOf("chunked") >= 0) isChunked = true;
+        if (line.startsWith("content-length:")) contentLen = line.substring(15).toInt();
+    }
+
+    if (statusCode != 200) {
+        Serial.printf("❌ TTS: HTTP %d\n", statusCode);
+        client.stop();
+        return;
+    }
+
+    // Tải MP3 vào buffer
+    size_t got = 0;
+    if (isChunked) {
+        ChunkedStream body(client);
+        unsigned long lastData = millis();
+        while (got < cap && millis() - lastData < 10000) {
+            int c = body.read();
+            if (c < 0) {
+                if (body.finished()) break;
+                delay(1);
+                continue;
+            }
+            mp3Buf[got++] = (uint8_t)c;
+            lastData = millis();
+        }
+    } else {
+        size_t want = (contentLen > 0 && (size_t)contentLen < cap) ? (size_t)contentLen : cap;
+        got = client.readBytes((char*)mp3Buf, want);
+    }
+    client.stop(); // Đóng SSL trước khi decode để giải phóng ~45KB RAM
+
+    Serial.printf("🔊 TTS: tải về %u bytes MP3\n", (unsigned)got);
+    if (got > 100) {
+        audio.playMP3(mp3Buf, got);
+    }
+}
 
 void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
     if (!wavData || wavSize <= 44) {

@@ -4,7 +4,49 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <driver/i2s.h>
+#include <AudioGeneratorMP3.h>
+#include <AudioFileSourcePROGMEM.h>
+#include <AudioOutput.h>
 #include "config.h"
+
+// ============================================================
+// AudioOutput tùy biến: đẩy mẫu PCM từ bộ giải mã MP3 (ESP8266Audio)
+// vào driver I2S ĐANG CÓ SẴN (giữ nguyên MCLK cho ES8311).
+// Các hệ số clock của ES8311 đã set theo tỉ lệ MCLK = 256×Fs nên khi
+// đổi sample rate (24kHz của gTTS) chỉ cần i2s_set_clk, codec tự khớp.
+// ============================================================
+class ES8311Output : public AudioOutput {
+public:
+    ES8311Output() { hertz = 24000; bps = 16; channels = 2; }
+
+    virtual bool SetRate(int hz) override {
+        hertz = hz;
+        i2s_set_clk(I2S_NUM_0, hz, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+        return true;
+    }
+    virtual bool SetBitsPerSample(int b) override { bps = b; return b == 16; }
+    virtual bool SetChannels(int ch) override { channels = ch; return true; }
+
+    virtual bool begin() override {
+        i2s_set_clk(I2S_NUM_0, hertz, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+        i2s_zero_dma_buffer(I2S_NUM_0);
+        return true;
+    }
+
+    virtual bool ConsumeSample(int16_t sample[2]) override {
+        int16_t frame[2];
+        frame[0] = sample[LEFTCHANNEL];
+        frame[1] = (channels == 2) ? sample[RIGHTCHANNEL] : sample[LEFTCHANNEL];
+        size_t written = 0;
+        i2s_write(I2S_NUM_0, frame, 4, &written, 0);
+        return written == 4; // false -> decoder sẽ thử lại mẫu này
+    }
+
+    virtual bool stop() override {
+        i2s_zero_dma_buffer(I2S_NUM_0);
+        return true;
+    }
+};
 
 // ============================================================
 // AudioDriver cho board ES3C28P: codec ES8311 tích hợp
@@ -170,6 +212,17 @@ public:
         }
         Serial.printf("🎤 Thu âm hoàn tất: %u bytes\n", (unsigned)recordedBytes);
 
+        // Debug: đo biên độ đỉnh để biết mic có thực sự thu được tiếng không
+        int16_t* pcm = (int16_t*)(wavStart + 44);
+        size_t sampleCount = recordedBytes / 2;
+        int16_t peak = 0;
+        for (size_t i = 0; i < sampleCount; i++) {
+            int16_t v = (pcm[i] < 0) ? -pcm[i] : pcm[i];
+            if (v > peak) peak = v;
+        }
+        Serial.printf("🎤 Biên độ đỉnh: %d/32767 %s\n", peak,
+                      (peak < 500) ? "⚠️ QUÁ NHỎ - mic có thể chưa hoạt động!" : "✅");
+
         WAVHeader header;
         header.subchunk2Size = recordedBytes;
         header.chunkSize = 36 + recordedBytes;
@@ -177,6 +230,38 @@ public:
         memcpy(wavStart, &header, 44);
         outSize = recordedBytes + 44;
         return wavStart;
+    }
+
+    // ----------- Truy cập buffer để tái sử dụng khi tải MP3 TTS -----------
+    // (sau khi gửi WAV lên server xong, buffer thu âm rảnh -> chứa MP3 tải về)
+    uint8_t* getBuffer() { return wavStart; }
+    size_t getBufferCapacity() { return wavStart ? (44 + maxBufferSize) : 0; }
+
+    // ----------- Phát MP3 (từ gTTS) qua ES8311 -> loa trên board -----------
+    void playMP3(uint8_t* data, size_t len) {
+        if (!data || len == 0) return;
+
+        digitalWrite(AMP_EN_PIN, LOW); // Bật amp loa (LOW = bật)
+        delay(20);
+
+        AudioFileSourcePROGMEM src(data, len);
+        ES8311Output out;
+        AudioGeneratorMP3 mp3;
+
+        Serial.printf("🔊 Đang phát MP3 (%u bytes)...\n", (unsigned)len);
+        if (mp3.begin(&src, &out)) {
+            while (mp3.isRunning()) {
+                if (!mp3.loop()) mp3.stop();
+            }
+            Serial.println("🔊 Phát xong.");
+        } else {
+            Serial.println("❌ Không giải mã được MP3!");
+        }
+
+        digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp
+
+        // Trả I2S về chế độ thu âm: 16kHz mono
+        i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
     }
 };
 

@@ -14,6 +14,7 @@
 #define SERVER_URL    "https://rex-ai-mlc3.onrender.com/ask-audio"
 #define SERVER_HOST   "rex-ai-mlc3.onrender.com"
 #define SERVER_PATH   "/ask-audio"
+#define SERVER_PATH_TTS "/tts"
 
 // ============================================================
 // CẤU HÌNH NGOẠI VI (PINOUT)
