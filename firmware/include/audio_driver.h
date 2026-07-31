@@ -3,11 +3,42 @@
 
 #include <Arduino.h>
 #include <Wire.h>
+#include <FS.h>
+#include <SD_MMC.h>
 #include <driver/i2s.h>
 #include <AudioGeneratorMP3.h>
+#include <AudioFileSource.h>
 #include <AudioFileSourcePROGMEM.h>
 #include <AudioOutput.h>
 #include "config.h"
+
+// ============================================================
+// Nguồn phát cho ESP8266Audio đọc từ file trên hệ thống tệp (SD_MMC).
+// ESP8266Audio không có sẵn source cho SD_MMC (chỉ có SD qua SPI),
+// nên tự bọc fs::File lại.
+// ============================================================
+class AudioFileSourceFSFile : public AudioFileSource {
+private:
+    File f;
+public:
+    AudioFileSourceFSFile() {}
+    AudioFileSourceFSFile(File file) { f = file; }
+    virtual ~AudioFileSourceFSFile() { if (f) f.close(); }
+    virtual uint32_t read(void* data, uint32_t len) override {
+        return f ? f.read((uint8_t*)data, len) : 0;
+    }
+    virtual bool seek(int32_t pos, int dir) override {
+        if (!f) return false;
+        if (dir == SEEK_SET) return f.seek(pos);
+        if (dir == SEEK_CUR) return f.seek(f.position() + pos);
+        if (dir == SEEK_END) return f.seek(f.size() + pos);
+        return false;
+    }
+    virtual bool close() override { if (f) f.close(); return true; }
+    virtual bool isOpen() override { return (bool)f; }
+    virtual uint32_t getSize() override { return f ? f.size() : 0; }
+    virtual uint32_t getPos() override { return f ? f.position() : 0; }
+};
 
 // ============================================================
 // AudioOutput tùy biến: đẩy mẫu PCM từ bộ giải mã MP3 (ESP8266Audio)
@@ -79,6 +110,26 @@ private:
     uint8_t* wavStart  = nullptr;   // [WAV header 44][PCM ...]
     size_t recordedBytes = 0;
     size_t maxBufferSize = SAMPLE_RATE * 2 * RECORD_TIME_MAX_SEC; // 160KB cho 5s
+    bool sdReady = false;
+
+    // Tìm file .mp3 đầu tiên trong thư mục (trả về đường dẫn đầy đủ, hoặc "")
+    String firstMp3In(const char* dir) {
+        File d = SD_MMC.open(dir);
+        if (!d || !d.isDirectory()) return "";
+        for (File e = d.openNextFile(); e; e = d.openNextFile()) {
+            String name = e.name();
+            String lower = name; lower.toLowerCase();
+            if (!e.isDirectory() && lower.endsWith(".mp3")) {
+                String base = String(dir);
+                if (!base.endsWith("/")) base += "/";
+                String full = name.startsWith("/") ? name : (base + name);
+                e.close(); d.close();
+                return full;
+            }
+        }
+        d.close();
+        return "";
+    }
 
     bool writeReg(uint8_t reg, uint8_t val) {
         Wire.beginTransmission(ES8311_I2C_ADDR);
@@ -198,6 +249,19 @@ public:
         }
 
         initI2S();
+        initSD();
+    }
+
+    // Khởi tạo thẻ nhớ SD (SDIO 4-bit theo BSP ES3C28P) để phát nhạc
+    void initSD() {
+        SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3);
+        if (SD_MMC.begin("/sdcard", false)) {   // false = chế độ 4-bit
+            sdReady = true;
+            Serial.printf("✅ Thẻ SD sẵn sàng (%llu MB)\n",
+                          SD_MMC.cardSize() / (1024ULL * 1024ULL));
+        } else {
+            Serial.println("⚠️  Chưa đọc được thẻ SD (kiểm tra: đã cắm thẻ? định dạng FAT32?)");
+        }
     }
 
     void startRecording() {
@@ -278,16 +342,48 @@ public:
         i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
     }
 
-    // ----------- Phát nhạc từ thẻ SD (KHUNG SẴN — cần gắn thẻ SD) -----------
-    // TODO khi gắn thẻ SD:
-    //   1. #include "SD_MMC.h" và SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3)
-    //      rồi SD_MMC.begin("/sdcard", false) trong init()
-    //   2. Dùng AudioFileSourceSD("/music/track.mp3") thay cho PROGMEM,
-    //      nối vào AudioGeneratorMP3 + ES8311Output y như playMP3()
-    //   3. Bật AMP_EN_PIN LOW khi phát, HIGH khi xong
+    // ----------- Phát nhạc MP3 từ thẻ SD qua codec ES8311 -----------
+    // track = nullptr -> tự tìm file .mp3 đầu tiên trong /music (rồi tới thư mục gốc)
     bool playMusicFromSD(const char* track = nullptr) {
-        Serial.println("🎵 Lệnh phát nhạc — chưa gắn thẻ SD nên chưa phát được.");
-        return false; // sẽ trả true khi đã đọc & phát được file từ SD
+        if (!sdReady) {
+            Serial.println("🎵 Thẻ SD chưa sẵn sàng — không phát được nhạc.");
+            return false;
+        }
+
+        String path = track ? String(track) : firstMp3In("/music");
+        if (path.length() == 0) path = firstMp3In("/");
+        if (path.length() == 0) {
+            Serial.println("🎵 Không tìm thấy file .mp3 nào trên thẻ SD.");
+            return false;
+        }
+
+        File f = SD_MMC.open(path);
+        if (!f || f.isDirectory()) {
+            Serial.printf("🎵 Không mở được file: %s\n", path.c_str());
+            return false;
+        }
+        Serial.printf("🎵 Đang phát: %s (%u bytes)\n", path.c_str(), (unsigned)f.size());
+
+        digitalWrite(AMP_EN_PIN, LOW); // Bật amp loa
+        delay(20);
+
+        AudioFileSourceFSFile src(f);
+        ES8311Output out;
+        AudioGeneratorMP3 mp3;
+        bool ok = mp3.begin(&src, &out);
+        if (ok) {
+            while (mp3.isRunning()) {
+                if (!mp3.loop()) mp3.stop();
+            }
+            Serial.println("🎵 Phát nhạc xong.");
+        } else {
+            Serial.println("❌ Không giải mã được file nhạc MP3!");
+        }
+
+        digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp
+        // Trả I2S về chế độ thu âm: 16kHz mono
+        i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
+        return ok;
     }
 };
 
