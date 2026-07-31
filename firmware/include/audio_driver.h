@@ -181,21 +181,22 @@ private:
         Serial.printf("🎵 File %u bytes, heap tự do %u\n",
                       (unsigned)musicFile.size(), (unsigned)ESP.getFreeHeap());
         skipID3Tag(musicFile); // nhảy qua ID3 -> đưa con trỏ tới khung MP3
-
-        // CHẨN ĐOÁN: đọc thử 4 byte đầu khung MP3 (đúng phải là FF Fx).
-        // Nếu ra byte rác -> thẻ SD đọc sai; nếu đúng FF Fx -> lỗi ở chỗ khác.
-        {
-            uint8_t sync[4] = {0};
-            uint32_t p = musicFile.position();
-            musicFile.read(sync, 4);
-            musicFile.seek(p);
-            Serial.printf("🎵 4 byte đầu khung: %02X %02X %02X %02X (mong đợi FF Fx)\n",
-                          sync[0], sync[1], sync[2], sync[3]);
-        }
+        uint32_t frameStart = musicFile.position();
 
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
         musicSrc = new AudioFileSourceFSFile(musicFile);
+
+        // CHẨN ĐOÁN: đọc thử qua CHÍNH nguồn mà bộ giải mã dùng (musicSrc).
+        // Nếu ra FF Fx -> nguồn cấp đúng dữ liệu; nếu 0/rác -> nguồn FSFile hỏng.
+        {
+            uint8_t t[4] = {0};
+            uint32_t n = musicSrc->read(t, 4);
+            Serial.printf("🎵 musicSrc->read=%u byte: %02X %02X %02X %02X\n",
+                          (unsigned)n, t[0], t[1], t[2], t[3]);
+            musicFile.seek(frameStart); // reset vị trí chung về đầu khung cho lần decode thật
+        }
+
         musicBuf = new AudioFileSourceBuffer(musicSrc, 8192); // đệm 8KB làm mượt đọc SD
         musicOut = new ES8311Output();
         musicGen = new AudioGeneratorMP3();
@@ -450,6 +451,8 @@ public:
             // (dừng khi mới đọc được phần đầu). Nếu cả playlist đều lỗi -> dừng hẳn.
             uint32_t pos = musicSrc ? musicSrc->getPos() : 0;
             uint32_t sz  = musicSrc ? musicSrc->getSize() : 0;
+            Serial.printf("⏭️ loop() dừng: đọc %u/%u byte sau %lu ms\n",
+                          (unsigned)pos, (unsigned)sz, (unsigned long)(millis() - trackStartMs));
             bool earlyFail = (sz > 0 && pos < sz / 2);
             if (earlyFail) {
                 if (++quickFails >= trackCount) {
