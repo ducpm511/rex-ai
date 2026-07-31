@@ -24,22 +24,13 @@ class AudioFileSourceFSFile : public AudioFileSource {
 private:
     File f;
 public:
-    AudioFileSourceFSFile() {}
-    AudioFileSourceFSFile(File file) { f = file; }
+    // TỰ mở file bằng đường dẫn — sở hữu DUY NHẤT 1 File, KHÔNG copy đối tượng File
+    // (copy File trên ESP32 làm 2 bản đè con trỏ đọc lên nhau -> pos=-1, read=0).
+    AudioFileSourceFSFile(const char* path) { f = SD_MMC.open(path); }
     virtual ~AudioFileSourceFSFile() { if (f) f.close(); }
     virtual uint32_t read(void* data, uint32_t len) override {
         if (!f) return 0;
-        uint32_t n = f.read((uint8_t*)data, len);
-        // Đọc hụt nhưng CHƯA hết file (thường do nhiễu nguồn/SD) -> thử lại vài lần
-        for (int r = 0; n == 0 && r < 3 && f.position() < f.size(); r++) {
-            delay(2);
-            n = f.read((uint8_t*)data, len);
-        }
-        if (n == 0) {
-            Serial.printf("⚠️ SD read=0 (yêu cầu %u) tại pos=%ld / size=%u\n",
-                          (unsigned)len, (long)f.position(), (unsigned)f.size());
-        }
-        return n;
+        return f.read((uint8_t*)data, len);
     }
     virtual bool seek(int32_t pos, int dir) override {
         if (!f) return false;
@@ -135,7 +126,6 @@ private:
     AudioGenerator* musicGen = nullptr;   // MP3 hoặc WAV tùy đuôi file
     AudioFileSourceFSFile* musicSrc = nullptr;
     ES8311Output* musicOut = nullptr;
-    File musicFile;
     unsigned long trackStartMs = 0;
     int quickFails = 0; // đếm bài "hết" ngay tức thì (file lỗi) để tránh quay vòng vô hạn
 
@@ -160,43 +150,38 @@ private:
 
     void stopDecoder() {
         if (musicGen) { if (musicGen->isRunning()) musicGen->stop(); delete musicGen; musicGen = nullptr; }
-        if (musicSrc) { delete musicSrc; musicSrc = nullptr; }
+        if (musicSrc) { delete musicSrc; musicSrc = nullptr; } // destructor tự đóng file
         if (musicOut) { delete musicOut; musicOut = nullptr; }
-        if (musicFile) musicFile.close();
         musicPlaying = false;
-    }
-
-    // Tự nhảy qua thẻ ID3v2 ở đầu file (YouTube MP3 hay có ảnh bìa lớn).
-    // Con trỏ file sẽ nằm ngay khung MP3 đầu tiên.
-    void skipID3Tag(File& file) {
-        uint8_t hdr[10];
-        if (file.read(hdr, 10) == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
-            uint32_t sz = ((uint32_t)(hdr[6] & 0x7F) << 21) | ((uint32_t)(hdr[7] & 0x7F) << 14) |
-                          ((uint32_t)(hdr[8] & 0x7F) << 7)  |  (uint32_t)(hdr[9] & 0x7F);
-            file.seek(10 + sz);
-            Serial.printf("🎵 Bỏ qua thẻ ID3v2: %u bytes\n", (unsigned)(10 + sz));
-        } else {
-            file.seek(0); // không có ID3 -> về đầu file
-        }
     }
 
     void openTrack(int idx) {
         stopDecoder();
         if (idx < 0 || idx >= trackCount) return;
-        musicFile = SD_MMC.open(playlist[idx]);
-        if (!musicFile || musicFile.isDirectory()) {
+
+        // FSFile tự mở file (KHÔNG copy File -> tránh lỗi pos=-1)
+        musicSrc = new AudioFileSourceFSFile(playlist[idx].c_str());
+        if (!musicSrc->isOpen()) {
             Serial.printf("🎵 Không mở được %s\n", playlist[idx].c_str());
+            stopDecoder();
             return;
         }
         Serial.printf("🎵 File %u bytes, heap tự do %u\n",
-                      (unsigned)musicFile.size(), (unsigned)ESP.getFreeHeap());
-        skipID3Tag(musicFile); // nhảy qua ID3 -> đưa con trỏ tới khung MP3
-        uint32_t frameStart = musicFile.position();
+                      (unsigned)musicSrc->getSize(), (unsigned)ESP.getFreeHeap());
+
+        // Nhảy qua thẻ ID3v2 (đọc & seek NGAY TRÊN nguồn mà decoder dùng)
+        uint8_t hdr[10];
+        if (musicSrc->read(hdr, 10) == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+            uint32_t sz = ((uint32_t)(hdr[6] & 0x7F) << 21) | ((uint32_t)(hdr[7] & 0x7F) << 14) |
+                          ((uint32_t)(hdr[8] & 0x7F) << 7)  |  (uint32_t)(hdr[9] & 0x7F);
+            musicSrc->seek(10 + sz, SEEK_SET);
+            Serial.printf("🎵 Bỏ qua thẻ ID3v2: %u bytes\n", (unsigned)(10 + sz));
+        } else {
+            musicSrc->seek(0, SEEK_SET);
+        }
 
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
-        (void)frameStart;
-        musicSrc = new AudioFileSourceFSFile(musicFile);
         musicOut = new ES8311Output();
 
         // Chọn bộ phát theo đuôi file: .wav phát thô (bền), còn lại giải mã MP3
