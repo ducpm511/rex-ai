@@ -12,6 +12,8 @@
 #define COL_IRIS   0x1C9F      // Con ngươi xanh dương sáng
 #define COL_HILITE TFT_WHITE   // Điểm sáng highlight
 #define COL_MOUTH  TFT_WHITE   // Miệng trắng
+#define COL_HEART  0xC1C5      // Đỏ tươi (mắt trái tim)
+#define COL_WATER  0x2D5C      // Xanh nước (giọt mồ hôi)
 
 class DisplayDriver {
 private:
@@ -95,51 +97,109 @@ public:
         tft.fillEllipse(mouthCx, mouthCy - 8,  52, 26, COL_BG);
     }
 
-    // ----------- Vẽ các biểu cảm khuôn mặt -----------
+    // ===================== HÀM HỖ TRỢ VẼ MẶT =====================
+
+    // Mắt tròn: lòng trắng + tròng xanh + điểm sáng
+    void drawRoundEye(int cx, int cy, int R, int ir, int hl) {
+        tft.fillCircle(cx, cy, R, COL_EYE_BG);
+        tft.fillCircle(cx, cy, ir, COL_IRIS);
+        tft.fillCircle(cx - hl / 2, cy - hl / 2, hl, COL_HILITE);
+    }
+
+    // Trái tim (mắt love): 2 thùy tròn + đáy nhọn
+    void drawHeart(int cx, int cy, int s, uint16_t color) {
+        tft.fillCircle(cx - s / 2, cy - s / 3, s / 2, color);
+        tft.fillCircle(cx + s / 2, cy - s / 3, s / 2, color);
+        tft.fillTriangle(cx - s, cy - s / 3, cx + s, cy - s / 3, cx, cy + s, color);
+    }
+
+    // Mắt nhắm cười hình vòng cung ∩
+    void drawArcEye(int cx, int cy, int R, int thick) {
+        tft.fillCircle(cx, cy, R, COL_EYE_BG);
+        tft.fillCircle(cx, cy, R - thick, COL_BG);
+        tft.fillRect(cx - R - 1, cy, 2 * R + 3, R + 2, COL_BG); // bỏ nửa dưới -> ∩
+    }
+
+    // Miệng cười hở (nửa dưới hình ellipse)
+    void drawOpenSmile(int cx, int cy, int rx, int ry) {
+        tft.fillEllipse(cx, cy, rx, ry, COL_MOUTH);
+        tft.fillRect(cx - rx - 1, cy - ry - 1, 2 * rx + 3, ry + 1, COL_BG);
+    }
+
+    // ----------- Vẽ các biểu cảm khuôn mặt (khớp 9 ảnh thiết kế) -----------
     void drawFace(const String& emotion) {
         tft.fillScreen(COL_BG);
 
-        if (emotion == "happy") {
-            // Mắt cong híp cười
-            tft.fillEllipse(eyeLx, eyeY + 12, eyeR - 4, eyeR - 18, COL_EYE_BG);
-            tft.fillEllipse(eyeRx, eyeY + 12, eyeR - 4, eyeR - 18, COL_EYE_BG);
-            // Miệng cười rộng
-            tft.fillEllipse(mouthCx, mouthCy + 10, 56, 30, COL_MOUTH);
-            tft.fillEllipse(mouthCx, mouthCy - 6,  58, 30, COL_BG);
+        if (emotion == "love") {
+            // Mắt trái tim đỏ + nụ cười hở
+            drawHeart(eyeLx, eyeY, 28, COL_HEART);
+            drawHeart(eyeRx, eyeY, 28, COL_HEART);
+            tft.fillCircle(eyeLx - 14, eyeY - 8, 4, COL_HILITE);
+            tft.fillCircle(eyeRx - 14, eyeY - 8, 4, COL_HILITE);
+            drawOpenSmile(mouthCx, mouthCy, 24, 17);
+        }
+        else if (emotion == "happy") {
+            // Mắt nhắm cười ∩ + miệng cười hở to
+            drawArcEye(eyeLx, eyeY, 27, 7);
+            drawArcEye(eyeRx, eyeY, 27, 7);
+            drawOpenSmile(mouthCx, mouthCy, 32, 24);
         }
         else if (emotion == "thinking") {
-            // Nòng đen mắt nhìn lên góc
-            drawEye(eyeLx, eyeY, 8, -12);
-            drawEye(eyeRx, eyeY, 8, -12);
-            // Miệng nằm ngang
-            tft.fillRect(mouthCx - 30, mouthCy, 60, 6, COL_MOUTH);
+            // Mắt xanh + 1 chân mày nhướn (tò mò) + miệng ngang nhỏ
+            drawRoundEye(eyeLx, eyeY, 28, 17, 7);
+            drawRoundEye(eyeRx, eyeY, 28, 17, 7);
+            tft.drawWideLine(eyeLx - 18, eyeY - 34, eyeLx + 14, eyeY - 40, 5, COL_MOUTH, COL_BG);
+            tft.drawWideLine(eyeRx - 16, eyeY - 46, eyeRx + 18, eyeY - 36, 5, COL_MOUTH, COL_BG);
+            tft.fillRoundRect(mouthCx - 18, mouthCy, 36, 6, 3, COL_MOUTH);
+        }
+        else if (emotion == "tired") {
+            // Mắt gạch ngang — — + miệng chữ nhật dài + giọt mồ hôi
+            tft.fillRoundRect(eyeLx - 26, eyeY - 4, 52, 9, 4, COL_EYE_BG);
+            tft.fillRoundRect(eyeRx - 26, eyeY - 4, 52, 9, 4, COL_EYE_BG);
+            tft.fillRoundRect(mouthCx - 50, mouthCy - 4, 100, 15, 6, COL_MOUTH);
+            int sx = 258, sy = 40; // giọt mồ hôi góc phải trên
+            tft.fillCircle(sx, sy + 8, 8, COL_WATER);
+            tft.fillTriangle(sx - 8, sy + 8, sx + 8, sy + 8, sx, sy - 8, COL_WATER);
+            tft.fillCircle(sx - 3, sy + 6, 2, COL_HILITE);
+        }
+        else if (emotion == "excited") {
+            // Mắt to long lanh + miệng cười hở nhỏ
+            drawRoundEye(eyeLx, eyeY, 38, 24, 11);
+            drawRoundEye(eyeRx, eyeY, 38, 24, 11);
+            tft.fillCircle(eyeLx + 12, eyeY + 8, 4, COL_HILITE);
+            tft.fillCircle(eyeRx + 12, eyeY + 8, 4, COL_HILITE);
+            drawOpenSmile(mouthCx, mouthCy, 20, 15);
+        }
+        else if (emotion == "angry") {
+            // Mắt xanh + chân mày chau gắt + miệng há tức giận
+            drawRoundEye(eyeLx, eyeY, 26, 16, 6);
+            drawRoundEye(eyeRx, eyeY, 26, 16, 6);
+            tft.drawWideLine(eyeLx - 18, eyeY - 40, eyeLx + 20, eyeY - 26, 6, COL_MOUTH, COL_BG);
+            tft.drawWideLine(eyeRx + 18, eyeY - 40, eyeRx - 20, eyeY - 26, 6, COL_MOUTH, COL_BG);
+            drawOpenSmile(mouthCx, mouthCy + 2, 34, 24); // miệng há
         }
         else if (emotion == "surprised") {
-            // Mắt to tròn mở to
-            tft.fillCircle(eyeLx, eyeY, eyeR + 4, COL_EYE_BG);
-            tft.fillCircle(eyeRx, eyeY, eyeR + 4, COL_EYE_BG);
-            tft.fillCircle(eyeLx, eyeY, irisR, COL_IRIS);
-            tft.fillCircle(eyeRx, eyeY, irisR, COL_IRIS);
-            tft.fillCircle(eyeLx - 8, eyeY - 8, hiliteR, COL_HILITE);
-            tft.fillCircle(eyeRx - 8, eyeY - 8, hiliteR, COL_HILITE);
-            // Miệng hình tròn chữ O
-            tft.fillCircle(mouthCx, mouthCy + 5, 20, COL_MOUTH);
-            tft.fillCircle(mouthCx, mouthCy + 5, 12, COL_BG);
+            // Mắt chấm tròn trắng + miệng chữ nhật (sững sờ)
+            tft.fillCircle(eyeLx, eyeY, 15, COL_EYE_BG);
+            tft.fillCircle(eyeRx, eyeY, 15, COL_EYE_BG);
+            tft.fillRoundRect(mouthCx - 18, mouthCy - 10, 36, 26, 6, COL_MOUTH);
         }
         else if (emotion == "sad") {
-            // Mắt buồn với mi rủ
-            drawEye(eyeLx, eyeY);
-            drawEye(eyeRx, eyeY);
-            tft.fillTriangle(eyeLx - eyeR, eyeY - eyeR, eyeLx + eyeR, eyeY - eyeR, eyeLx, eyeY - 10, COL_BG);
-            tft.fillTriangle(eyeRx - eyeR, eyeY - eyeR, eyeRx + eyeR, eyeY - eyeR, eyeRx, eyeY - 10, COL_BG);
-            // Miệng mếu uốn cong xuống
-            tft.fillEllipse(mouthCx, mouthCy + 10, 48, 24, COL_BG);
-            tft.fillEllipse(mouthCx, mouthCy + 16, 46, 22, COL_MOUTH);
+            // Mắt xanh mí sụp (nhìn xuống) + chân mày xếch buồn + miệng mếu
+            drawRoundEye(eyeLx, eyeY, 28, 17, 7);
+            drawRoundEye(eyeRx, eyeY, 28, 17, 7);
+            tft.fillRect(eyeLx - 30, eyeY - 32, 60, 24, COL_BG); // mí che nửa trên
+            tft.fillRect(eyeRx - 30, eyeY - 32, 60, 24, COL_BG);
+            tft.drawWideLine(eyeLx - 18, eyeY - 30, eyeLx + 20, eyeY - 40, 5, COL_MOUTH, COL_BG);
+            tft.drawWideLine(eyeRx + 18, eyeY - 30, eyeRx - 20, eyeY - 40, 5, COL_MOUTH, COL_BG);
+            tft.fillEllipse(mouthCx, mouthCy + 16, 30, 18, COL_MOUTH);
+            tft.fillEllipse(mouthCx, mouthCy + 28, 32, 18, COL_BG);
         }
-        else { // "neutral" hoặc mặc định
-            drawEye(eyeLx, eyeY);
-            drawEye(eyeRx, eyeY);
-            drawMouth();
+        else { // "neutral" hoặc mặc định — mắt xanh dịu + cười nhẹ
+            drawRoundEye(eyeLx, eyeY, 30, 18, 8);
+            drawRoundEye(eyeRx, eyeY, 30, 18, 8);
+            tft.fillEllipse(mouthCx, mouthCy + 6, 30, 18, COL_MOUTH);
+            tft.fillEllipse(mouthCx, mouthCy - 4, 32, 16, COL_BG);
         }
     }
 

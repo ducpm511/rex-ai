@@ -48,8 +48,10 @@ model = genai.GenerativeModel(GEMINI_MODEL)
 # ============================================================
 # SCHEMA & VALIDATION
 # ============================================================
-VALID_EMOTIONS = ["neutral", "happy", "thinking", "surprised", "sad"]
-VALID_ACTIONS = ["none", "wave_left", "wave_right", "wave_both", "raise_both", "clap", "shrug"]
+VALID_EMOTIONS = ["neutral", "happy", "thinking", "surprised", "sad", "angry", "excited", "love", "tired"]
+# "play_music" chỉ dùng cho lệnh local (local_brain), KHÔNG đưa vào SYSTEM_PROMPT
+# để Gemini không tự ý phát nhạc; vẫn liệt kê ở đây để qua được bước validate.
+VALID_ACTIONS = ["none", "wave_left", "wave_right", "wave_both", "raise_both", "clap", "shrug", "play_music"]
 MAX_ANSWER_LENGTH = 250  # Ký tự tối đa cho câu trả lời (chống tràn RAM ESP32)
 
 class AskTextRequest(BaseModel):
@@ -69,12 +71,15 @@ class RobotResponse(BaseModel):
 # ============================================================
 SYSTEM_PROMPT = """Bạn là robot giáo dục thân thiện nói tiếng Việt.
 Luôn trả về JSON hợp lệ, không markdown, không giải thích ngoài JSON.
-Schema: {"text": string, "emotion": "neutral" | "happy" | "thinking" | "surprised" | "sad", "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"}
+Schema: {"text": string, "emotion": "neutral" | "happy" | "thinking" | "surprised" | "sad" | "angry" | "excited" | "love" | "tired", "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"}
 Quy tắc:
 - text tối đa 3 câu, tiếng Việt tự nhiên, phù hợp học sinh.
 - Nếu người dùng chào, dùng emotion happy và action wave_right hoặc wave_both.
 - Nếu đang giải thích hoặc suy luận, dùng emotion thinking và action none hoặc shrug.
-- Nếu khen ngợi học sinh, dùng emotion happy và action clap hoặc raise_both.
+- Nếu khen ngợi học sinh, dùng emotion happy hoặc excited và action clap hoặc raise_both.
+- Nếu chủ đề thú vị, đáng phấn khích, dùng emotion excited.
+- Nếu được yêu quý/khen dễ thương, có thể dùng emotion love.
+- Nếu mệt mỏi hoặc chán, dùng emotion tired.
 - Nếu câu hỏi buồn/khó, dùng emotion sad hoặc thinking và action none.
 - Tuyệt đối không dùng action/emotion ngoài danh sách trên."""
 

@@ -147,10 +147,35 @@ def _solve_math(text: str):
 
 
 # ------------------------------------------------------------
-# Câu hỏi / lời chào cố định — khớp theo từ khóa (kiểm tra sau phép tính)
-# Mỗi rule: (danh sách từ khóa, answer, emotion, action)
+# Lệnh điều khiển + câu hỏi/lời chào cố định — khớp theo từ khóa
+# (kiểm tra SAU phép tính). Mỗi rule: (từ khóa, answer, emotion, action)
+# LƯU Ý thứ tự: rule khớp trước sẽ thắng, nên đặt lệnh cụ thể lên trên.
 # ------------------------------------------------------------
 _RULES = [
+    # --- LỆNH ĐIỀU KHIỂN ---
+    (["phát nhạc", "mở nhạc", "bật nhạc", "nghe nhạc", "chơi nhạc",
+      "mở bài hát", "phát bài hát", "cho nghe nhạc"],
+     "Rex bật nhạc đây, cùng nghe nhé!", "excited", "play_music"),
+    (["vẫy tay", "vẩy tay", "chào bằng tay", "vẫy chào"],
+     "Rex vẫy tay chào bạn nè!", "happy", "wave_both"),
+    (["vỗ tay", "hoan hô"],
+     "Hoan hô! Giỏi lắm!", "happy", "clap"),
+
+    # --- LỆNH BIỂU CẢM ---
+    (["thả tim", "yêu thương", "mắt trái tim", "làm mặt yêu", "dễ thương"],
+     "Rex thương bạn nhiều lắm nè!", "love", "raise_both"),
+    (["mệt quá", "mệt rồi", "buồn ngủ", "làm mặt mệt", "mỏi mệt", "chán quá"],
+     "Rex hơi mệt xíu, nghỉ chút nhé...", "tired", "none"),
+    (["hào hứng", "phấn khích", "phấn khởi"],
+     "Wow, Rex hào hứng quá đi!", "excited", "raise_both"),
+    (["tức giận", "giận dữ", "nổi giận", "làm mặt giận", "mặt giận", "cáu kỉnh"],
+     "Grrr, Rex đang giận đây!", "angry", "shrug"),
+    (["vui lên", "cười lên", "làm mặt vui", "vui vẻ lên", "hãy vui", "mặt vui"],
+     "Yay, Rex vui lắm nè!", "happy", "clap"),
+    (["buồn nào", "làm mặt buồn", "giả vờ buồn", "tỏ ra buồn", "mặt buồn", "buồn đi"],
+     "Hức, Rex thấy buồn ghê...", "sad", "none"),
+
+    # --- CHÀO HỎI / HỎI ĐÁP CỐ ĐỊNH ---
     (["tạm biệt", "bye", "chào tạm biệt", "gặp lại"],
      "Tạm biệt bạn nhé, hẹn gặp lại!", "happy", "wave_right"),
     (["xin chào", "chào bạn", "chào rex", "hello", "hi", "a lô", "alo"],

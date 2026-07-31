@@ -277,6 +277,18 @@ public:
         // Trả I2S về chế độ thu âm: 16kHz mono
         i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
     }
+
+    // ----------- Phát nhạc từ thẻ SD (KHUNG SẴN — cần gắn thẻ SD) -----------
+    // TODO khi gắn thẻ SD:
+    //   1. #include "SD_MMC.h" và SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3)
+    //      rồi SD_MMC.begin("/sdcard", false) trong init()
+    //   2. Dùng AudioFileSourceSD("/music/track.mp3") thay cho PROGMEM,
+    //      nối vào AudioGeneratorMP3 + ES8311Output y như playMP3()
+    //   3. Bật AMP_EN_PIN LOW khi phát, HIGH khi xong
+    bool playMusicFromSD(const char* track = nullptr) {
+        Serial.println("🎵 Lệnh phát nhạc — chưa gắn thẻ SD nên chưa phát được.");
+        return false; // sẽ trả true khi đã đọc & phát được file từ SD
+    }
 };
 
 #endif // AUDIO_DRIVER_H

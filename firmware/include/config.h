@@ -47,6 +47,15 @@
 #define I2S_DIN            6   // ES8311 -> ESP32 (thu mic tích hợp)
 #define AMP_EN_PIN         1   // Bật amp loa: LOW = bật, HIGH = tắt
 
+// Thẻ nhớ TF/microSD (SDIO 4-bit theo BSP ES3C28P) — dùng cho phát nhạc
+// Khi gắn thẻ SD, dùng thư viện SD_MMC với các chân dưới đây:
+#define SD_CLK             38
+#define SD_CMD             40
+#define SD_D0              39
+#define SD_D1              41
+#define SD_D2              48
+#define SD_D3              47
+
 // ============================================================
 // CẤU HÌNH BỘ NHỚ & ÂM THANH
 // ============================================================

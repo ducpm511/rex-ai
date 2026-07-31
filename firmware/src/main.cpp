@@ -92,9 +92,15 @@ void processServerResponse(Stream& body) {
     display.drawFace(String(emotion));
     display.showStatusText(answer, TFT_CYAN);
 
-    // 2. Chạy hành động Servo
+    // 2. Chạy hành động: phát nhạc (SD) hoặc cử động Servo
     currentState = STATE_SPEAKING;
-    servo.executeAction(String(action));
+    if (String(action) == "play_music") {
+        if (!audio.playMusicFromSD()) {
+            display.showStatusText("Chua gan the SD!", TFT_YELLOW);
+        }
+    } else {
+        servo.executeAction(String(action));
+    }
 
     // 3. Ghi nhớ câu cần phát loa — sendAudioToServer sẽ phát SAU KHI
     // đóng kết nối SSL hiện tại (tránh 2 phiên TLS cùng lúc gây hết RAM)
