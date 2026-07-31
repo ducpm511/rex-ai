@@ -9,6 +9,7 @@
 #include <AudioGeneratorMP3.h>
 #include <AudioFileSource.h>
 #include <AudioFileSourceID3.h>
+#include <AudioFileSourceBuffer.h>
 #include <AudioFileSourcePROGMEM.h>
 #include <AudioOutput.h>
 #include "config.h"
@@ -121,6 +122,7 @@ private:
     bool musicPlaying = false;
     AudioGeneratorMP3* musicGen = nullptr;
     AudioFileSourceFSFile* musicSrc = nullptr;
+    AudioFileSourceBuffer* musicBuf = nullptr;
     ES8311Output* musicOut = nullptr;
     File musicFile;
     unsigned long trackStartMs = 0;
@@ -147,6 +149,7 @@ private:
 
     void stopDecoder() {
         if (musicGen) { if (musicGen->isRunning()) musicGen->stop(); delete musicGen; musicGen = nullptr; }
+        if (musicBuf) { delete musicBuf; musicBuf = nullptr; }
         if (musicSrc) { delete musicSrc; musicSrc = nullptr; }
         if (musicOut) { delete musicOut; musicOut = nullptr; }
         if (musicFile) musicFile.close();
@@ -182,9 +185,10 @@ private:
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
         musicSrc = new AudioFileSourceFSFile(musicFile);
+        musicBuf = new AudioFileSourceBuffer(musicSrc, 8192); // đệm 8KB làm mượt đọc SD
         musicOut = new ES8311Output();
         musicGen = new AudioGeneratorMP3();
-        if (musicGen->begin(musicSrc, musicOut)) {
+        if (musicGen->begin(musicBuf, musicOut)) {
             musicPlaying = true;
             trackStartMs = millis();
             Serial.printf("🎵 Đang phát [%d/%d]: %s\n", idx + 1, trackCount, playlist[idx].c_str());
@@ -429,16 +433,19 @@ public:
     void musicLoop() {
         if (!musicPlaying || !musicGen) return;
         if (!musicGen->loop()) {
-            // Bài "hết" quá nhanh (<1.5s) = file lỗi/không giải mã được.
-            // Nếu cả playlist đều lỗi liên tiếp -> dừng, tránh quay vòng vô hạn.
-            if (millis() - trackStartMs < 1500) {
+            // Phân biệt HẾT BÀI THẬT (đã đọc gần hết file) với LỖI GIẢI MÃ
+            // (dừng khi mới đọc được phần đầu). Nếu cả playlist đều lỗi -> dừng hẳn.
+            uint32_t pos = musicSrc ? musicSrc->getPos() : 0;
+            uint32_t sz  = musicSrc ? musicSrc->getSize() : 0;
+            bool earlyFail = (sz > 0 && pos < sz / 2);
+            if (earlyFail) {
                 if (++quickFails >= trackCount) {
-                    Serial.println("❌ Không phát được nhạc (file không hợp lệ?). Đã dừng.");
+                    Serial.println("❌ Không giải mã được nhạc. Hãy encode lại file: mono, 22kHz, 96kbps.");
                     stopMusic();
                     return;
                 }
             } else {
-                quickFails = 0; // đã phát bình thường -> reset
+                quickFails = 0; // đã phát hết bài bình thường
             }
             curTrack = (curTrack + 1) % trackCount;
             openTrack(curTrack);
