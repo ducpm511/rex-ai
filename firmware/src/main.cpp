@@ -358,7 +358,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
             pendingMusic = false;
             if (audio.startMusic()) {
                 display.drawFace("excited");
-                display.showStatusText("Dang phat nhac - Cham: bai ke | BOOT: dung", TFT_CYAN);
+                display.showStatusText("Cham: doi bai | Cham giu: dung nhac", TFT_CYAN);
                 currentState = STATE_IDLE;
                 return; // loop() sẽ tự chạy musicLoop()
             } else {
@@ -383,21 +383,29 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 }
 
 void loop() {
-    // 0. ĐANG PHÁT NHẠC: nạp DMA + nhận điều khiển vật lý
-    //    - Chạm màn hình -> chuyển bài
-    //    - Giữ nút BOOT  -> dừng nhạc
+    // 0. ĐANG PHÁT NHẠC: nạp DMA + nhận điều khiển bằng CHẠM
+    //    - Chạm nhanh       -> chuyển bài kế
+    //    - Chạm giữ (~0.7s) -> dừng nhạc
     if (audio.isMusicPlaying()) {
         audio.musicLoop();
 
         if (display.isTouched()) {
-            audio.nextMusic();
-            while (display.isTouched()) delay(10); // chờ nhả tay
-        }
-        if (digitalRead(BUTTON_PIN) == LOW) {
-            audio.stopMusic();
-            display.drawFace("neutral");
-            display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
-            while (digitalRead(BUTTON_PIN) == LOW) delay(10);
+            unsigned long tStart = millis();
+            bool stopped = false;
+            // Vẫn phát nhạc trong lúc chờ; đủ lâu thì dừng ngay
+            while (display.isTouched()) {
+                audio.musicLoop();
+                if (millis() - tStart >= 700) {
+                    audio.stopMusic();
+                    display.drawFace("neutral");
+                    display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
+                    stopped = true;
+                    break;
+                }
+                delay(5);
+            }
+            while (display.isTouched()) delay(10); // chờ nhả tay hẳn
+            if (!stopped) audio.nextMusic();        // nhả sớm -> chuyển bài
         }
         return; // không chớp mắt / thu âm khi đang phát nhạc
     }
