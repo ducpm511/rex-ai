@@ -28,9 +28,18 @@ public:
     // (copy File trên ESP32 làm 2 bản đè con trỏ đọc lên nhau -> pos=-1, read=0).
     AudioFileSourceFSFile(const char* path) { f = SD_MMC.open(path); }
     virtual ~AudioFileSourceFSFile() { if (f) f.close(); }
+    // ĐỌC ĐỦ số byte yêu cầu (SD hay trả một phần). Nếu chỉ trả một phần,
+    // bộ giải mã MP3 sẽ đói dữ liệu -> BUFLEN 3 lần -> dừng ngay (lỗi nhảy bài).
     virtual uint32_t read(void* data, uint32_t len) override {
         if (!f) return 0;
-        return f.read((uint8_t*)data, len);
+        uint8_t* p = (uint8_t*)data;
+        uint32_t got = 0;
+        while (got < len) {
+            int n = f.read(p + got, len - got);
+            if (n <= 0) break; // hết file hoặc lỗi
+            got += (uint32_t)n;
+        }
+        return got;
     }
     virtual bool seek(int32_t pos, int dir) override {
         if (!f) return false;
