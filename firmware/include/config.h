@@ -60,7 +60,9 @@
 // CẤU HÌNH BỘ NHỚ & ÂM THANH
 // ============================================================
 #define SAMPLE_RATE        16000  // 16kHz Mono 16-bit
-#define RECORD_TIME_MAX_SEC 5     // Tối đa 5 giây (board KHÔNG có PSRAM, buffer nằm ở SRAM nội)
+// Buffer thu âm nằm ở SRAM nội (không PSRAM). Giữ NHỎ để chừa ~30KB RAM liền mạch
+// cho bộ giải mã MP3 (libmad) khi phát TTS/nhạc — nếu không sẽ lỗi "Không giải mã được MP3".
+#define RECORD_TIME_MAX_SEC 3     // Tối đa 3 giây (96KB)
 
 // Trạng thái Robot (State Machine)
 enum RobotState {

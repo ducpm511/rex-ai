@@ -367,10 +367,12 @@ public:
     void playMP3(uint8_t* data, size_t len) {
         if (!data || len == 0) return;
 
+        Serial.printf("🔊 Heap tự do trước khi phát: %u bytes\n", (unsigned)ESP.getFreeHeap());
         digitalWrite(AMP_EN_PIN, LOW); // Bật amp loa (LOW = bật)
         delay(20);
 
-        AudioFileSourcePROGMEM src(data, len);
+        AudioFileSourcePROGMEM file(data, len);
+        AudioFileSourceID3 src(&file); // an toàn: bỏ qua thẻ ID3 nếu có
         ES8311Output out;
         AudioGeneratorMP3 mp3;
 
@@ -381,7 +383,7 @@ public:
             }
             Serial.println("🔊 Phát xong.");
         } else {
-            Serial.println("❌ Không giải mã được MP3!");
+            Serial.println("❌ Không giải mã được MP3! (có thể thiếu RAM — xem heap ở trên)");
         }
 
         digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp

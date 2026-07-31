@@ -38,6 +38,9 @@ void setup() {
     display.showStatusText("Dang ket noi WiFi...", TFT_YELLOW);
 
     // 2. Kết nối WiFi
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);            // tắt power-save -> WiFi ổn định hơn khi phát audio
+    WiFi.setAutoReconnect(true);     // tự kết nối lại nếu rớt (BEACON_TIMEOUT...)
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     pinMode(BUTTON_PIN, INPUT_PULLUP);
 
@@ -255,6 +258,14 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         return;
     }
 
+    // WiFi có thể vừa rớt (BEACON_TIMEOUT) -> thử kết nối lại tối đa ~8s
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.println("📶 WiFi rớt, đang kết nối lại...");
+        display.showStatusText("Ket noi lai WiFi...", TFT_YELLOW);
+        WiFi.reconnect();
+        unsigned long t0 = millis();
+        while (WiFi.status() != WL_CONNECTED && millis() - t0 < 8000) delay(200);
+    }
     if (WiFi.status() != WL_CONNECTED) {
         display.showStatusText("Mat ket noi WiFi!", TFT_RED);
         currentState = STATE_IDLE;
