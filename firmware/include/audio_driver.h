@@ -121,7 +121,6 @@ private:
     bool musicPlaying = false;
     AudioGeneratorMP3* musicGen = nullptr;
     AudioFileSourceFSFile* musicSrc = nullptr;
-    AudioFileSourceID3* musicID3 = nullptr;
     ES8311Output* musicOut = nullptr;
     File musicFile;
     unsigned long trackStartMs = 0;
@@ -148,11 +147,24 @@ private:
 
     void stopDecoder() {
         if (musicGen) { if (musicGen->isRunning()) musicGen->stop(); delete musicGen; musicGen = nullptr; }
-        if (musicID3) { delete musicID3; musicID3 = nullptr; }
         if (musicSrc) { delete musicSrc; musicSrc = nullptr; }
         if (musicOut) { delete musicOut; musicOut = nullptr; }
         if (musicFile) musicFile.close();
         musicPlaying = false;
+    }
+
+    // Tự nhảy qua thẻ ID3v2 ở đầu file (YouTube MP3 hay có ảnh bìa lớn).
+    // Con trỏ file sẽ nằm ngay khung MP3 đầu tiên.
+    void skipID3Tag(File& file) {
+        uint8_t hdr[10];
+        if (file.read(hdr, 10) == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+            uint32_t sz = ((uint32_t)(hdr[6] & 0x7F) << 21) | ((uint32_t)(hdr[7] & 0x7F) << 14) |
+                          ((uint32_t)(hdr[8] & 0x7F) << 7)  |  (uint32_t)(hdr[9] & 0x7F);
+            file.seek(10 + sz);
+            Serial.printf("🎵 Bỏ qua thẻ ID3v2: %u bytes\n", (unsigned)(10 + sz));
+        } else {
+            file.seek(0); // không có ID3 -> về đầu file
+        }
     }
 
     void openTrack(int idx) {
@@ -163,13 +175,16 @@ private:
             Serial.printf("🎵 Không mở được %s\n", playlist[idx].c_str());
             return;
         }
+        Serial.printf("🎵 File %u bytes, heap tự do %u\n",
+                      (unsigned)musicFile.size(), (unsigned)ESP.getFreeHeap());
+        skipID3Tag(musicFile); // nhảy qua ID3 -> đưa con trỏ tới khung MP3
+
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
         musicSrc = new AudioFileSourceFSFile(musicFile);
-        musicID3 = new AudioFileSourceID3(musicSrc); // lột bỏ thẻ ID3v2 (ảnh bìa...) trước khi decode
         musicOut = new ES8311Output();
         musicGen = new AudioGeneratorMP3();
-        if (musicGen->begin(musicID3, musicOut)) {
+        if (musicGen->begin(musicSrc, musicOut)) {
             musicPlaying = true;
             trackStartMs = millis();
             Serial.printf("🎵 Đang phát [%d/%d]: %s\n", idx + 1, trackCount, playlist[idx].c_str());
