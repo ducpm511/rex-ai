@@ -264,20 +264,16 @@ async def ask_audio(file: UploadFile = File(...)):
 
         logger.info(f"🤖 AI: {answer} | emotion={emotion} | action={action}")
 
-        # 3. TTS: Tạo giọng nói tiếng Việt (gTTS)
-        mp3_bytes = call_gtts(answer)
-
-        # 4. Encode Base64
-        audio_b64 = encode_audio_base64(mp3_bytes)
-
+        # KHÔNG tạo gTTS ở đây: ESP32 (không có PSRAM) bỏ qua audio_base64 và
+        # gọi /tts riêng để lấy MP3. Bỏ gTTS thừa giúp phản hồi nhanh hơn ~1.3s/lượt.
         return RobotResponse(
             version=1,
             transcript=transcript,
             answer=answer,
             emotion=emotion,
             action=action,
-            audio_format="mp3",
-            audio_base64=audio_b64,
+            audio_format="none",
+            audio_base64="",
         )
 
     except Exception as e:
