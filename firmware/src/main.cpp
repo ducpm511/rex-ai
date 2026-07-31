@@ -23,6 +23,7 @@ void playTTS(const char* text); // định nghĩa phía dưới (cần ChunkedSt
 // Câu cần phát loa — hoãn tới khi ĐÃ ĐÓNG kết nối SSL của /ask-audio,
 // vì RAM không đủ cho 2 phiên TLS cùng lúc (esp-sha alloc fail)
 String pendingTTS = "";
+bool pendingMusic = false; // yêu cầu bắt đầu phát nhạc sau khi nói câu dẫn
 
 void setup() {
     Serial.begin(115200);
@@ -95,9 +96,7 @@ void processServerResponse(Stream& body) {
     // 2. Chạy hành động: phát nhạc (SD) hoặc cử động Servo
     currentState = STATE_SPEAKING;
     if (String(action) == "play_music") {
-        if (!audio.playMusicFromSD()) {
-            display.showStatusText("Chua gan the SD!", TFT_YELLOW);
-        }
+        pendingMusic = true;   // sẽ bắt đầu phát SAU khi nói câu dẫn (dưới)
     } else {
         servo.executeAction(String(action));
     }
@@ -354,6 +353,19 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
             pendingTTS = "";
         }
 
+        // 9. Nếu là lệnh phát nhạc -> bắt đầu phát nền (không chặn)
+        if (pendingMusic) {
+            pendingMusic = false;
+            if (audio.startMusic()) {
+                display.drawFace("excited");
+                display.showStatusText("Dang phat nhac - Cham: bai ke | BOOT: dung", TFT_CYAN);
+                currentState = STATE_IDLE;
+                return; // loop() sẽ tự chạy musicLoop()
+            } else {
+                display.showStatusText("Chua co nhac tren the SD!", TFT_YELLOW);
+            }
+        }
+
         delay(1000);
         display.drawFace("neutral");
         display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
@@ -371,6 +383,25 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
 }
 
 void loop() {
+    // 0. ĐANG PHÁT NHẠC: nạp DMA + nhận điều khiển vật lý
+    //    - Chạm màn hình -> chuyển bài
+    //    - Giữ nút BOOT  -> dừng nhạc
+    if (audio.isMusicPlaying()) {
+        audio.musicLoop();
+
+        if (display.isTouched()) {
+            audio.nextMusic();
+            while (display.isTouched()) delay(10); // chờ nhả tay
+        }
+        if (digitalRead(BUTTON_PIN) == LOW) {
+            audio.stopMusic();
+            display.drawFace("neutral");
+            display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
+            while (digitalRead(BUTTON_PIN) == LOW) delay(10);
+        }
+        return; // không chớp mắt / thu âm khi đang phát nhạc
+    }
+
     // 1. Chớp mắt định kỳ ở trạng thái IDLE
     if (currentState == STATE_IDLE && millis() - lastBlink > blinkInterval) {
         display.blink();

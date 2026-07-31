@@ -112,23 +112,64 @@ private:
     size_t maxBufferSize = SAMPLE_RATE * 2 * RECORD_TIME_MAX_SEC; // 160KB cho 5s
     bool sdReady = false;
 
-    // Tìm file .mp3 đầu tiên trong thư mục (trả về đường dẫn đầy đủ, hoặc "")
-    String firstMp3In(const char* dir) {
+    // ---- Trình phát nhạc nền KHÔNG CHẶN (điều khiển được dừng/chuyển bài) ----
+    static const int MAX_TRACKS = 32;
+    String playlist[MAX_TRACKS];
+    int trackCount = 0;
+    int curTrack = 0;
+    bool musicPlaying = false;
+    AudioGeneratorMP3* musicGen = nullptr;
+    AudioFileSourceFSFile* musicSrc = nullptr;
+    ES8311Output* musicOut = nullptr;
+    File musicFile;
+
+    // Quét file .mp3 vào playlist (ưu tiên /music, không có thì thư mục gốc)
+    void buildPlaylist() {
+        trackCount = 0;
+        const char* dir = "/music";
         File d = SD_MMC.open(dir);
-        if (!d || !d.isDirectory()) return "";
-        for (File e = d.openNextFile(); e; e = d.openNextFile()) {
+        if (!d || !d.isDirectory()) { if (d) d.close(); dir = "/"; d = SD_MMC.open(dir); }
+        if (!d || !d.isDirectory()) { if (d) d.close(); return; }
+        for (File e = d.openNextFile(); e && trackCount < MAX_TRACKS; e = d.openNextFile()) {
             String name = e.name();
             String lower = name; lower.toLowerCase();
             if (!e.isDirectory() && lower.endsWith(".mp3")) {
                 String base = String(dir);
                 if (!base.endsWith("/")) base += "/";
-                String full = name.startsWith("/") ? name : (base + name);
-                e.close(); d.close();
-                return full;
+                playlist[trackCount++] = name.startsWith("/") ? name : (base + name);
             }
         }
         d.close();
-        return "";
+    }
+
+    void stopDecoder() {
+        if (musicGen) { if (musicGen->isRunning()) musicGen->stop(); delete musicGen; musicGen = nullptr; }
+        if (musicSrc) { delete musicSrc; musicSrc = nullptr; }
+        if (musicOut) { delete musicOut; musicOut = nullptr; }
+        if (musicFile) musicFile.close();
+        musicPlaying = false;
+    }
+
+    void openTrack(int idx) {
+        stopDecoder();
+        if (idx < 0 || idx >= trackCount) return;
+        musicFile = SD_MMC.open(playlist[idx]);
+        if (!musicFile || musicFile.isDirectory()) {
+            Serial.printf("🎵 Không mở được %s\n", playlist[idx].c_str());
+            return;
+        }
+        digitalWrite(AMP_EN_PIN, LOW); // bật amp
+        delay(10);
+        musicSrc = new AudioFileSourceFSFile(musicFile);
+        musicOut = new ES8311Output();
+        musicGen = new AudioGeneratorMP3();
+        if (musicGen->begin(musicSrc, musicOut)) {
+            musicPlaying = true;
+            Serial.printf("🎵 Đang phát [%d/%d]: %s\n", idx + 1, trackCount, playlist[idx].c_str());
+        } else {
+            Serial.println("❌ Không giải mã được MP3!");
+            stopDecoder();
+        }
     }
 
     bool writeReg(uint8_t reg, uint8_t val) {
@@ -342,49 +383,50 @@ public:
         i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
     }
 
-    // ----------- Phát nhạc MP3 từ thẻ SD qua codec ES8311 -----------
-    // track = nullptr -> tự tìm file .mp3 đầu tiên trong /music (rồi tới thư mục gốc)
-    bool playMusicFromSD(const char* track = nullptr) {
+    // =========== TRÌNH PHÁT NHẠC NỀN (không chặn) ===========
+    // Bắt đầu phát playlist từ bài đầu. Trả false nếu không có nhạc.
+    bool startMusic() {
         if (!sdReady) {
             Serial.println("🎵 Thẻ SD chưa sẵn sàng — không phát được nhạc.");
             return false;
         }
-
-        String path = track ? String(track) : firstMp3In("/music");
-        if (path.length() == 0) path = firstMp3In("/");
-        if (path.length() == 0) {
+        buildPlaylist();
+        if (trackCount == 0) {
             Serial.println("🎵 Không tìm thấy file .mp3 nào trên thẻ SD.");
             return false;
         }
-
-        File f = SD_MMC.open(path);
-        if (!f || f.isDirectory()) {
-            Serial.printf("🎵 Không mở được file: %s\n", path.c_str());
-            return false;
-        }
-        Serial.printf("🎵 Đang phát: %s (%u bytes)\n", path.c_str(), (unsigned)f.size());
-
-        digitalWrite(AMP_EN_PIN, LOW); // Bật amp loa
-        delay(20);
-
-        AudioFileSourceFSFile src(f);
-        ES8311Output out;
-        AudioGeneratorMP3 mp3;
-        bool ok = mp3.begin(&src, &out);
-        if (ok) {
-            while (mp3.isRunning()) {
-                if (!mp3.loop()) mp3.stop();
-            }
-            Serial.println("🎵 Phát nhạc xong.");
-        } else {
-            Serial.println("❌ Không giải mã được file nhạc MP3!");
-        }
-
-        digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp
-        // Trả I2S về chế độ thu âm: 16kHz mono
-        i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
-        return ok;
+        curTrack = 0;
+        openTrack(curTrack);
+        return musicPlaying;
     }
+
+    // Gọi liên tục trong loop() khi đang phát — nạp dữ liệu cho DMA.
+    // Hết bài sẽ TỰ chuyển bài kế (lặp vòng playlist).
+    void musicLoop() {
+        if (!musicPlaying || !musicGen) return;
+        if (!musicGen->loop()) {
+            curTrack = (curTrack + 1) % trackCount;
+            openTrack(curTrack);
+        }
+    }
+
+    // Chuyển sang bài kế tiếp
+    void nextMusic() {
+        if (!musicPlaying || trackCount == 0) return;
+        curTrack = (curTrack + 1) % trackCount;
+        openTrack(curTrack);
+    }
+
+    // Dừng hẳn, trả I2S về chế độ thu âm
+    void stopMusic() {
+        if (!musicPlaying) return;
+        stopDecoder();
+        digitalWrite(AMP_EN_PIN, HIGH);
+        i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
+        Serial.println("🎵 Đã dừng nhạc.");
+    }
+
+    bool isMusicPlaying() { return musicPlaying; }
 };
 
 #endif // AUDIO_DRIVER_H
