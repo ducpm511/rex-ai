@@ -434,7 +434,7 @@ public:
         }
         buildPlaylist();
         if (trackCount == 0) {
-            Serial.println("🎵 Không tìm thấy file .mp3 nào trên thẻ SD.");
+            Serial.println("🎵 Không tìm thấy file nhạc (.mp3/.wav) nào trên thẻ SD.");
             return false;
         }
         curTrack = 0;
