@@ -182,6 +182,17 @@ private:
                       (unsigned)musicFile.size(), (unsigned)ESP.getFreeHeap());
         skipID3Tag(musicFile); // nhảy qua ID3 -> đưa con trỏ tới khung MP3
 
+        // CHẨN ĐOÁN: đọc thử 4 byte đầu khung MP3 (đúng phải là FF Fx).
+        // Nếu ra byte rác -> thẻ SD đọc sai; nếu đúng FF Fx -> lỗi ở chỗ khác.
+        {
+            uint8_t sync[4] = {0};
+            uint32_t p = musicFile.position();
+            musicFile.read(sync, 4);
+            musicFile.seek(p);
+            Serial.printf("🎵 4 byte đầu khung: %02X %02X %02X %02X (mong đợi FF Fx)\n",
+                          sync[0], sync[1], sync[2], sync[3]);
+        }
+
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
         musicSrc = new AudioFileSourceFSFile(musicFile);
@@ -319,12 +330,14 @@ public:
         initSD();
     }
 
-    // Khởi tạo thẻ nhớ SD (SDIO 4-bit theo BSP ES3C28P) để phát nhạc
+    // Khởi tạo thẻ nhớ SD để phát nhạc.
+    // Dùng chế độ 1-BIT (chỉ CLK/CMD/D0) — ổn định hơn 4-bit nhiều, đủ nhanh cho MP3.
+    // (Đọc SD 4-bit dễ lỗi tín hiệu -> luồng byte sai -> libmad không giải mã được.)
     void initSD() {
-        SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3);
-        if (SD_MMC.begin("/sdcard", false)) {   // false = chế độ 4-bit
+        SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0);
+        if (SD_MMC.begin("/sdcard", true)) {   // true = chế độ 1-bit
             sdReady = true;
-            Serial.printf("✅ Thẻ SD sẵn sàng (%llu MB)\n",
+            Serial.printf("✅ Thẻ SD sẵn sàng - 1bit (%llu MB)\n",
                           SD_MMC.cardSize() / (1024ULL * 1024ULL));
         } else {
             Serial.println("⚠️  Chưa đọc được thẻ SD (kiểm tra: đã cắm thẻ? định dạng FAT32?)");
