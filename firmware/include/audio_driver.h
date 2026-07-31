@@ -35,6 +35,10 @@ public:
             delay(2);
             n = f.read((uint8_t*)data, len);
         }
+        if (n == 0) {
+            Serial.printf("⚠️ SD read=0 (yêu cầu %u) tại pos=%ld / size=%u\n",
+                          (unsigned)len, (long)f.position(), (unsigned)f.size());
+        }
         return n;
     }
     virtual bool seek(int32_t pos, int dir) override {
