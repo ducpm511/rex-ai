@@ -38,12 +38,30 @@ else:
     groq_client = None
     logger.warning("⚠️  Chưa thiết lập GROQ_API_KEY trong file .env")
 
-# Model Gemini — có thể đổi qua biến môi trường trên Render mà không cần sửa code
-# (khi 1 model bị hết quota free tier, đổi GEMINI_MODEL/GEMINI_AUDIO_MODEL là xong)
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
-GEMINI_AUDIO_MODEL = os.getenv("GEMINI_AUDIO_MODEL", "gemini-2.5-flash")
+# Danh sách model Gemini thử theo thứ tự — cái nào chạy được thì dùng.
+# Tự động vượt qua lỗi hết quota (429) hoặc model bị gỡ (404) tùy tài khoản.
+# Đổi/ưu tiên model khác chỉ cần đặt biến môi trường GEMINI_MODELS trên Render:
+#   ví dụ: GEMINI_MODELS="gemini-2.5-flash,gemini-2.0-flash"
+GEMINI_MODELS = [m.strip() for m in os.getenv(
+    "GEMINI_MODELS",
+    "gemini-2.5-flash,gemini-2.0-flash,gemini-2.0-flash-lite,gemini-flash-latest"
+).split(",") if m.strip()]
 
-model = genai.GenerativeModel(GEMINI_MODEL)
+
+def _gemini_generate(contents):
+    """Sinh nội dung JSON, thử lần lượt các model đến khi thành công."""
+    gen_config = genai.GenerationConfig(response_mime_type="application/json")
+    last_err = None
+    for name in GEMINI_MODELS:
+        try:
+            m = genai.GenerativeModel(name)
+            resp = m.generate_content(contents, generation_config=gen_config)
+            logger.info(f"✅ Dùng model: {name}")
+            return resp
+        except Exception as e:
+            last_err = e
+            logger.warning(f"⚠️  Model {name} lỗi ({e}); thử model kế tiếp...")
+    raise last_err if last_err else RuntimeError("Không có model Gemini khả dụng")
 
 # ============================================================
 # SCHEMA & VALIDATION
@@ -113,12 +131,7 @@ async def call_gemini(user_text: str) -> tuple[str, str, str]:
     """Gọi Gemini API, parse JSON và validate. Trả về (answer, emotion, action)."""
     prompt = f"{SYSTEM_PROMPT}\n\nNgười dùng nói: {user_text}"
 
-    response = model.generate_content(
-        prompt,
-        generation_config=genai.GenerationConfig(
-            response_mime_type="application/json",
-        )
-    )
+    response = _gemini_generate(prompt)
 
     try:
         ai_data = json.loads(response.text)
@@ -211,7 +224,7 @@ async def ask_text(request: AskTextRequest):
 
 
 async def call_gemini_multimodal_audio(audio_bytes: bytes, mime_type: str = "audio/wav") -> tuple[str, str, str, str]:
-    """Fallback: Gửi trực tiếp audio bytes tới Gemini Multimodal Audio (GEMINI_AUDIO_MODEL)."""
+    """Fallback: Gửi trực tiếp audio bytes tới Gemini Multimodal Audio (thử lần lượt GEMINI_MODELS)."""
     audio_part = {
         "mime_type": mime_type,
         "data": audio_bytes
@@ -225,13 +238,7 @@ Hãy nghe kĩ đoạn âm thanh tiếng Việt người dùng vừa nói trong f
   "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"
 }"""
 
-    multimodal_model = genai.GenerativeModel(GEMINI_AUDIO_MODEL)
-    response = multimodal_model.generate_content(
-        [prompt, audio_part],
-        generation_config=genai.GenerationConfig(
-            response_mime_type="application/json",
-        )
-    )
+    response = _gemini_generate([prompt, audio_part])
 
     try:
         ai_data = json.loads(response.text)
