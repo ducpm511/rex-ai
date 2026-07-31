@@ -9,6 +9,7 @@ import google.generativeai as genai
 from groq import Groq
 from gtts import gTTS
 from dotenv import load_dotenv
+from local_brain import try_local_answer
 
 # Load biến môi trường từ file .env
 load_dotenv()
@@ -175,8 +176,13 @@ async def ask_text(request: AskTextRequest):
         raise HTTPException(status_code=500, detail="Gemini API Key is missing")
 
     try:
-        # 1. Gọi Gemini
-        answer, emotion, action = await call_gemini(request.text)
+        # 1. FAST PATH local trước, không khớp mới gọi Gemini
+        local = try_local_answer(request.text)
+        if local:
+            answer, emotion, action = local
+            logger.info(f"⚡ Trả lời nhanh (local): {answer}")
+        else:
+            answer, emotion, action = await call_gemini(request.text)
         logger.info(f"🤖 AI: {answer} | emotion={emotion} | action={action}")
 
         # 2. Tạo giọng nói bằng gTTS (Google TTS - miễn phí & ổn định)
@@ -254,7 +260,14 @@ async def ask_audio(file: UploadFile = File(...)):
             try:
                 transcript = await call_groq_stt(audio_bytes, file.filename or "audio.wav")
                 if transcript:
-                    answer, emotion, action = await call_gemini(transcript)
+                    # 1a. FAST PATH: câu đơn giản (chào hỏi, phép tính) trả lời ngay,
+                    #     bỏ qua Gemini -> nhanh hơn nhiều & không tốn quota API.
+                    local = try_local_answer(transcript)
+                    if local:
+                        answer, emotion, action = local
+                        logger.info(f"⚡ Trả lời nhanh (local, không gọi Gemini): {answer}")
+                    else:
+                        answer, emotion, action = await call_gemini(transcript)
             except Exception as ge:
                 logger.warning(f"Groq STT lỗi ({ge}), chuyển sang dùng Gemini Multimodal Audio...")
 
