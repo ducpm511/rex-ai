@@ -8,6 +8,7 @@
 #include <driver/i2s.h>
 #include <AudioGeneratorMP3.h>
 #include <AudioFileSource.h>
+#include <AudioFileSourceID3.h>
 #include <AudioFileSourcePROGMEM.h>
 #include <AudioOutput.h>
 #include "config.h"
@@ -120,8 +121,11 @@ private:
     bool musicPlaying = false;
     AudioGeneratorMP3* musicGen = nullptr;
     AudioFileSourceFSFile* musicSrc = nullptr;
+    AudioFileSourceID3* musicID3 = nullptr;
     ES8311Output* musicOut = nullptr;
     File musicFile;
+    unsigned long trackStartMs = 0;
+    int quickFails = 0; // đếm bài "hết" ngay tức thì (file lỗi) để tránh quay vòng vô hạn
 
     // Quét file .mp3 vào playlist (ưu tiên /music, không có thì thư mục gốc)
     void buildPlaylist() {
@@ -144,6 +148,7 @@ private:
 
     void stopDecoder() {
         if (musicGen) { if (musicGen->isRunning()) musicGen->stop(); delete musicGen; musicGen = nullptr; }
+        if (musicID3) { delete musicID3; musicID3 = nullptr; }
         if (musicSrc) { delete musicSrc; musicSrc = nullptr; }
         if (musicOut) { delete musicOut; musicOut = nullptr; }
         if (musicFile) musicFile.close();
@@ -161,10 +166,12 @@ private:
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
         musicSrc = new AudioFileSourceFSFile(musicFile);
+        musicID3 = new AudioFileSourceID3(musicSrc); // lột bỏ thẻ ID3v2 (ảnh bìa...) trước khi decode
         musicOut = new ES8311Output();
         musicGen = new AudioGeneratorMP3();
-        if (musicGen->begin(musicSrc, musicOut)) {
+        if (musicGen->begin(musicID3, musicOut)) {
             musicPlaying = true;
+            trackStartMs = millis();
             Serial.printf("🎵 Đang phát [%d/%d]: %s\n", idx + 1, trackCount, playlist[idx].c_str());
         } else {
             Serial.println("❌ Không giải mã được MP3!");
@@ -405,6 +412,17 @@ public:
     void musicLoop() {
         if (!musicPlaying || !musicGen) return;
         if (!musicGen->loop()) {
+            // Bài "hết" quá nhanh (<1.5s) = file lỗi/không giải mã được.
+            // Nếu cả playlist đều lỗi liên tiếp -> dừng, tránh quay vòng vô hạn.
+            if (millis() - trackStartMs < 1500) {
+                if (++quickFails >= trackCount) {
+                    Serial.println("❌ Không phát được nhạc (file không hợp lệ?). Đã dừng.");
+                    stopMusic();
+                    return;
+                }
+            } else {
+                quickFails = 0; // đã phát bình thường -> reset
+            }
             curTrack = (curTrack + 1) % trackCount;
             openTrack(curTrack);
         }
