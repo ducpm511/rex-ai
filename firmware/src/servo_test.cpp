@@ -53,6 +53,22 @@ String inputBuffer = "";
 
 // ---- Hàm tiện ích ----
 
+int parseAngleAfterChar(const String& str, char prefix) {
+    int idx = str.indexOf(prefix);
+    if (idx < 0) return -1;
+    String valStr = "";
+    for (unsigned int i = idx + 1; i < str.length(); i++) {
+        char ch = str.charAt(i);
+        if (isDigit(ch)) {
+            valStr += ch;
+        } else if (valStr.length() > 0) {
+            break;
+        }
+    }
+    if (valStr.length() > 0) return valStr.toInt();
+    return -1;
+}
+
 void printHelp() {
     Serial.println(F(""));
     Serial.println(F("========= SERVO TEST - MENU ========="));
@@ -67,9 +83,11 @@ void printHelp() {
     Serial.println(F("  + / -   -> Tang / Giam nhanh 5 do"));
     Serial.println(F("  ] / [   -> Tang / Giam tinh chinh 1 do"));
     Serial.println(F("-------------------------------------"));
+    Serial.println(F("  L<goc> R<goc> -> Set doc lap 2 ben (VD: L90 R45 hoặc R45 L90)"));
+    Serial.println(F("  <gocL>,<gocP> -> Nhap nhanh 2 goc cach nhau dau phay (VD: 90,45)"));
     Serial.println(F("  L<goc>  -> Quay servo Trai (VD: L90)"));
     Serial.println(F("  R<goc>  -> Quay servo Phai (VD: R45)"));
-    Serial.println(F("  B<goc>  -> Quay ca 2 (VD: B180)"));
+    Serial.println(F("  B<goc>  -> Quay ca 2 ve cung 1 goc (VD: B180)"));
     Serial.println(F("  1 / 2   -> Quet (sweep) / Vay tay (wave)"));
     Serial.println(F("  3 / 4   -> Vo tay (clap) / Nhun vai (shrug)"));
     Serial.println(F("  0       -> Reset ca 2 ve 0 do"));
@@ -197,6 +215,41 @@ void processCommand(String cmd) {
     if (c.length() == 0) return;
 
     Serial.printf("\n> %s\n", c.c_str());
+
+    // A. Set doc lap: L<goc> R<goc> (VD: L90 R45 hoặc R45 L90)
+    int lIdx = c.indexOf('L');
+    int rIdx = c.indexOf('R');
+    if (lIdx >= 0 && rIdx >= 0) {
+        int lVal = parseAngleAfterChar(c, 'L');
+        int rVal = parseAngleAfterChar(c, 'R');
+        if (lVal >= 0 && rVal >= 0) {
+            writeLeft(lVal);
+            writeRight(rVal);
+            return;
+        }
+    }
+
+    // B. Set doc lap bang dau phay: <gocL>,<gocP> (VD: 90,45)
+    int commaIdx = c.indexOf(',');
+    if (commaIdx >= 0) {
+        String first = c.substring(0, commaIdx);
+        String second = c.substring(commaIdx + 1);
+        first.trim();
+        second.trim();
+        bool isNum1 = (first.length() > 0);
+        for (unsigned int i = 0; i < first.length(); i++) {
+            if (!isDigit(first.charAt(i))) { isNum1 = false; break; }
+        }
+        bool isNum2 = (second.length() > 0);
+        for (unsigned int i = 0; i < second.length(); i++) {
+            if (!isDigit(second.charAt(i))) { isNum2 = false; break; }
+        }
+        if (isNum1 && isNum2) {
+            writeLeft(first.toInt());
+            writeRight(second.toInt());
+            return;
+        }
+    }
 
     // 1. Chuyển đổi mục tiêu điều khiển nhanh
     if (c == "L") {
