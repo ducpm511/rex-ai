@@ -9,20 +9,40 @@ private:
     Servo servoLeft;
     Servo servoRight;
 
+    int curLeft = SERVO_LEFT_INIT;
+    int curRight = SERVO_RIGHT_INIT;
+
     // Ghi góc có giới hạn an toàn
     void writeLeftSafe(int angle) {
-        int safeAngle = constrain(angle, SERVO_LEFT_MIN, SERVO_LEFT_MAX);
-        servoLeft.write(safeAngle);
+        curLeft = constrain(angle, SERVO_LEFT_MIN, SERVO_LEFT_MAX);
+        servoLeft.write(curLeft);
     }
 
     void writeRightSafe(int angle) {
-        int safeAngle = constrain(angle, SERVO_RIGHT_MIN, SERVO_RIGHT_MAX);
-        servoRight.write(safeAngle);
+        curRight = constrain(angle, SERVO_RIGHT_MIN, SERVO_RIGHT_MAX);
+        servoRight.write(curRight);
     }
 
     void writeBothSafe(int leftAngle, int rightAngle) {
         writeLeftSafe(leftAngle);
         writeRightSafe(rightAngle);
+    }
+
+    // Quét góc mượt (sweep)
+    void sweepLeftSafe(int target, int stepDelay) {
+        int step = (target > curLeft) ? 1 : -1;
+        while (curLeft != target) {
+            writeLeftSafe(curLeft + step);
+            delay(stepDelay);
+        }
+    }
+
+    void sweepRightSafe(int target, int stepDelay) {
+        int step = (target > curRight) ? 1 : -1;
+        while (curRight != target) {
+            writeRightSafe(curRight + step);
+            delay(stepDelay);
+        }
     }
 
     // Trạng thái nhảy múa không chặn (Non-blocking dancing state)
@@ -125,15 +145,18 @@ public:
         }
         else if (action == "wave_hello") {
             writeLeftSafe(SERVO_LEFT_INIT);
-            writeRightSafe(65);
-            delay(300);
+            // 110 -> 65: Quét chậm (10ms)
+            sweepRightSafe(65, 10);
+            delay(150);
+            // Lắc 2 lần: Quét nhanh (5ms)
             for (int i = 0; i < 2; i++) {
-                writeRightSafe(80);
-                delay(300);
-                writeRightSafe(65);
-                delay(300);
+                sweepRightSafe(80, 5);
+                delay(150);
+                sweepRightSafe(65, 5);
+                delay(150);
             }
-            writeRightSafe(130);
+            // 65 -> 110: Quét chậm (10ms) về vị trí mặc định mới
+            sweepRightSafe(SERVO_RIGHT_INIT, 10);
         }
         else if (action == "exercise") {
             writeBothSafe(80, 90);

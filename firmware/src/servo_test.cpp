@@ -64,6 +64,23 @@ void writeBoth(int leftAngle, int rightAngle) {
     writeRight(rightAngle);
 }
 
+// Quét góc mượt (sweep)
+void sweepLeft(int target, int stepDelay) {
+    int step = (target > currentLeftAngle) ? 1 : -1;
+    while (currentLeftAngle != target) {
+        writeLeft(currentLeftAngle + step);
+        delay(stepDelay);
+    }
+}
+
+void sweepRight(int target, int stepDelay) {
+    int step = (target > currentRightAngle) ? 1 : -1;
+    while (currentRightAngle != target) {
+        writeRight(currentRightAngle + step);
+        delay(stepDelay);
+    }
+}
+
 // ---- Hàm tiện ích ----
 
 int parseAngleAfterChar(const String& str, char prefix) {
@@ -108,19 +125,22 @@ void printHelp() {
 
 // ---- Các hành động test chi tiết ----
 
-// 1. Chào hỏi (2 lần lắc)
+// 1. Chào hỏi (2 lần lắc quét mượt)
 void actionWaveHello() {
     Serial.println(F("\n[1] Hanh dong: CHAO HOI (wave_hello)"));
     writeLeft(SERVO_LEFT_INIT);
-    writeRight(65);
-    delay(300);
-    for (int i = 0; i < 2; i++) { // Sửa lại thành lắc 2 lần theo yêu cầu
-        writeRight(80);
-        delay(300);
-        writeRight(65);
-        delay(300);
+    // 110 -> 65: Quét chậm (10ms)
+    sweepRight(65, 10);
+    delay(150);
+    // Lắc 2 lần: Quét nhanh (5ms)
+    for (int i = 0; i < 2; i++) {
+        sweepRight(80, 5);
+        delay(150);
+        sweepRight(65, 5);
+        delay(150);
     }
-    writeRight(130);
+    // 65 -> 110: Quét chậm (10ms) về vị trí mặc định
+    sweepRight(SERVO_RIGHT_INIT, 10);
     Serial.println(F("  >> Hoan thanh."));
 }
 
