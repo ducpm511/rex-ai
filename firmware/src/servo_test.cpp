@@ -134,40 +134,46 @@ void actionReset() {
 
 void processCommand(String cmd) {
     cmd.trim();
-    cmd.toUpperCase();
+    // Loại bỏ ký tự ẩn (\r, \n, null) mà Serial Monitor có thể gửi kèm
+    String clean = "";
+    for (unsigned int i = 0; i < cmd.length(); i++) {
+        char c = cmd.charAt(i);
+        if (c >= 32 && c <= 126) clean += c;  // chỉ giữ ASCII in được
+    }
+    clean.toUpperCase();
 
-    if (cmd.length() == 0) return;
+    if (clean.length() == 0) return;
 
-    Serial.printf("\n📨 Lệnh: \"%s\"\n", cmd.c_str());
+    Serial.printf("\n📨 Lệnh: \"%s\"\n", clean.c_str());
 
-    if (cmd == "SWEEP") {
+    if (clean == "SWEEP") {
         actionSweep();
     }
-    else if (cmd == "WAVE") {
+    else if (clean == "WAVE") {
         actionWave();
     }
-    else if (cmd == "CLAP") {
+    else if (clean == "CLAP") {
         actionClap();
     }
-    else if (cmd == "SHRUG") {
+    else if (clean == "SHRUG") {
         actionShrug();
     }
-    else if (cmd == "RESET") {
+    else if (clean == "RESET") {
         actionReset();
     }
-    else if (cmd == "HELP") {
+    else if (clean == "HELP") {
         printHelp();
     }
-    else if (cmd.startsWith("L")) {
-        int angle = cmd.substring(1).toInt();
+    else if (clean.startsWith("L")) {
+        int angle = clean.substring(1).toInt();
         setServoAngle(servoLeft, "Servo Trái (IO2)", angle);
     }
-    else if (cmd.startsWith("R")) {
-        int angle = cmd.substring(1).toInt();
+    else if (clean.startsWith("R")) {
+        int angle = clean.substring(1).toInt();
         setServoAngle(servoRight, "Servo Phải (IO3)", angle);
     }
-    else if (cmd.startsWith("B")) {
-        int angle = cmd.substring(1).toInt();
+    else if (clean.startsWith("B")) {
+        int angle = clean.substring(1).toInt();
         setServoAngle(servoLeft, "Servo Trái (IO2)", angle);
         setServoAngle(servoRight, "Servo Phải (IO3)", angle);
     }
