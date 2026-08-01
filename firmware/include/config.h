@@ -32,6 +32,15 @@
 #define SERVO_LEFT_PIN     2   // Servo tay trái  (cũ: 1 - trùng AMP_EN)
 #define SERVO_RIGHT_PIN    3   // Servo tay phải  (cũ: 2)
 
+// Vùng hoạt động an toàn & góc mặc định cho Servo
+#define SERVO_LEFT_MIN     65
+#define SERVO_LEFT_MAX     110
+#define SERVO_LEFT_INIT    90
+
+#define SERVO_RIGHT_MIN    55
+#define SERVO_RIGHT_MAX    105
+#define SERVO_RIGHT_INIT   90
+
 // ============================================================
 // AUDIO: Codec ES8311 TÍCH HỢP TRÊN BOARD (mic + loa qua 1 codec)
 // Nguồn pin map: https://www.lcdwiki.com/2.8inch_ESP32-S3_Display

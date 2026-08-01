@@ -9,6 +9,22 @@ private:
     Servo servoLeft;
     Servo servoRight;
 
+    // Ghi góc có giới hạn an toàn
+    void writeLeftSafe(int angle) {
+        int safeAngle = constrain(angle, SERVO_LEFT_MIN, SERVO_LEFT_MAX);
+        servoLeft.write(safeAngle);
+    }
+
+    void writeRightSafe(int angle) {
+        int safeAngle = constrain(angle, SERVO_RIGHT_MIN, SERVO_RIGHT_MAX);
+        servoRight.write(safeAngle);
+    }
+
+    void writeBothSafe(int leftAngle, int rightAngle) {
+        writeLeftSafe(leftAngle);
+        writeRightSafe(rightAngle);
+    }
+
 public:
     void init() {
         ESP32PWM::allocateTimer(0);
@@ -23,63 +39,55 @@ public:
     }
 
     void resetPosition() {
-        servoLeft.write(0);
-        servoRight.write(0);
+        writeBothSafe(SERVO_LEFT_INIT, SERVO_RIGHT_INIT);
     }
 
     void executeAction(const String& action) {
         if (action == "wave_left") {
             for (int i = 0; i < 2; i++) {
-                servoLeft.write(90);
+                writeLeftSafe(100);
                 delay(300);
-                servoLeft.write(30);
+                writeLeftSafe(70);
                 delay(300);
             }
-            servoLeft.write(0);
+            writeLeftSafe(SERVO_LEFT_INIT);
         }
         else if (action == "wave_right") {
             for (int i = 0; i < 2; i++) {
-                servoRight.write(90);
+                writeRightSafe(100);
                 delay(300);
-                servoRight.write(30);
+                writeRightSafe(60);
                 delay(300);
             }
-            servoRight.write(0);
+            writeRightSafe(SERVO_RIGHT_INIT);
         }
         else if (action == "wave_both") {
             for (int i = 0; i < 2; i++) {
-                servoLeft.write(90);
-                servoRight.write(90);
+                writeBothSafe(100, 100);
                 delay(300);
-                servoLeft.write(30);
-                servoRight.write(30);
+                writeBothSafe(70, 60);
                 delay(300);
             }
             resetPosition();
         }
         else if (action == "raise_both") {
-            servoLeft.write(90);
-            servoRight.write(90);
+            writeBothSafe(100, 100);
             delay(1500);
             resetPosition();
         }
         else if (action == "clap") {
-            servoLeft.write(90);
-            servoRight.write(90);
+            writeBothSafe(100, 100);
             delay(300);
             for (int i = 0; i < 3; i++) {
-                servoLeft.write(60);
-                servoRight.write(60);
+                writeBothSafe(75, 75);
                 delay(200);
-                servoLeft.write(90);
-                servoRight.write(90);
+                writeBothSafe(95, 95);
                 delay(200);
             }
             resetPosition();
         }
         else if (action == "shrug") {
-            servoLeft.write(45);
-            servoRight.write(45);
+            writeBothSafe(75, 75);
             delay(400);
             resetPosition();
         }
