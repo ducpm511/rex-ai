@@ -5,12 +5,27 @@
 // ============================================================
 // Servo trái: IO2 (GPIO 2)  |  Servo phải: IO3 (GPIO 3)
 // ============================================================
-// LỆNH (gõ xong nhấn Enter):
-//   L90  → Servo trái quay 90°     R45  → Servo phải quay 45°
-//   B0   → Cả 2 về 0°             B180 → Cả 2 tới 180°
-//   1    → Quét (sweep)            2    → Vẫy tay (wave)
-//   3    → Vỗ tay (clap)          4    → Nhún vai (shrug)
-//   0    → Reset về 0°            ?    → Hiện menu
+// CHẾ ĐỘ DÒ GÓC / TINH CHỈNH TIỆN LỢI (Go xong nhan Enter):
+//   L    → Chọn servo TRAI làm mục tiêu điều khiển
+//   R    → Chọn servo PHAI làm mục tiêu điều khiển
+//   B    → Chọn CẢ 2 servo làm mục tiêu điều khiển
+//
+//   <số> → Quay servo mục tiêu đến góc đó (VD: gõ 90 -> quay 90 độ)
+//   +    → Tăng góc servo mục tiêu thêm 5 độ
+//   -    → Giảm góc servo mục tiêu đi 5 độ
+//   ]    → Tăng góc servo mục tiêu thêm 1 độ (tinh chỉnh)
+//   [    → Giảm góc servo mục tiêu đi 1 độ (tinh chỉnh)
+//
+// CÁC LỆNH KHÁC:
+//   L90  → Servo trái quay 90° (tự chọn mục tiêu Trái)
+//   R45  → Servo phải quay 45° (tự chọn mục tiêu Phải)
+//   B0   → Cả 2 về 0° (tự chọn mục tiêu Cả 2)
+//   1    → Quét (sweep 0-180-0)
+//   2    → Vẫy tay (wave)
+//   3    → Vỗ tay (clap)
+//   4    → Nhún vai (shrug)
+//   0    → Reset cả 2 về 0 độ
+//   ?    → Hiện menu lệnh
 // ============================================================
 
 #include <Arduino.h>
@@ -28,6 +43,11 @@
 Servo servoLeft;
 Servo servoRight;
 
+// ---- Trạng thái dò góc ----
+char activeTarget = 'B';     // 'L' (Trái), 'R' (Phải), 'B' (Cả 2)
+int currentLeftAngle = 0;    // Góc hiện tại của servo trái
+int currentRightAngle = 0;   // Góc hiện tại của servo phải
+
 // ---- Buffer nhập lệnh (chờ Enter mới xử lý) ----
 String inputBuffer = "";
 
@@ -36,24 +56,66 @@ String inputBuffer = "";
 void printHelp() {
     Serial.println(F(""));
     Serial.println(F("========= SERVO TEST - MENU ========="));
-    Serial.println(F("  L<goc>  Trai   (VD: L90 L0 L180)"));
-    Serial.println(F("  R<goc>  Phai   (VD: R45 R0 R180)"));
-    Serial.println(F("  B<goc>  Ca 2   (VD: B90 B0 B180)"));
-    Serial.println(F("  1       Quet (sweep 0-180-0)"));
-    Serial.println(F("  2       Vay tay (wave)"));
-    Serial.println(F("  3       Vo tay (clap)"));
-    Serial.println(F("  4       Nhun vai (shrug)"));
-    Serial.println(F("  0       Reset ve 0 do"));
-    Serial.println(F("  ?       Hien menu nay"));
+    Serial.printf("  [MUC TIEU HIEN TAI: %s] | Trai: %d° | Phai: %d°\n", 
+                  (activeTarget == 'L') ? "TRAI (IO2)" : (activeTarget == 'R') ? "PHAI (IO3)" : "CA 2 (B)",
+                  currentLeftAngle, currentRightAngle);
+    Serial.println(F("-------------------------------------"));
+    Serial.println(F("  L       -> Chuyen muc tieu sang servo TRAI"));
+    Serial.println(F("  R       -> Chuyen muc tieu sang servo PHAI"));
+    Serial.println(F("  B       -> Chuyen muc tieu sang CA 2 servo"));
+    Serial.println(F("  <goc>   -> Quay muc tieu den goc do (VD: 90, 120, 0)"));
+    Serial.println(F("  + / -   -> Tang / Giam nhanh 5 do"));
+    Serial.println(F("  ] / [   -> Tang / Giam tinh chinh 1 do"));
+    Serial.println(F("-------------------------------------"));
+    Serial.println(F("  L<goc>  -> Quay servo Trai (VD: L90)"));
+    Serial.println(F("  R<goc>  -> Quay servo Phai (VD: R45)"));
+    Serial.println(F("  B<goc>  -> Quay ca 2 (VD: B180)"));
+    Serial.println(F("  1 / 2   -> Quet (sweep) / Vay tay (wave)"));
+    Serial.println(F("  3 / 4   -> Vo tay (clap) / Nhun vai (shrug)"));
+    Serial.println(F("  0       -> Reset ca 2 ve 0 do"));
+    Serial.println(F("  ?       -> Hien menu nay"));
     Serial.println(F("====================================="));
-    Serial.println(F("  Go xong nhan Enter!"));
     Serial.println(F(""));
 }
 
-void setServoAngle(Servo& srv, const char* name, int angle) {
-    angle = constrain(angle, 0, 180);
-    srv.write(angle);
-    Serial.printf("  >> %s -> %d do\n", name, angle);
+void writeLeft(int angle) {
+    currentLeftAngle = constrain(angle, 0, 180);
+    servoLeft.write(currentLeftAngle);
+    Serial.printf("  >> Trai (IO2) -> %d do\n", currentLeftAngle);
+}
+
+void writeRight(int angle) {
+    currentRightAngle = constrain(angle, 0, 180);
+    servoRight.write(currentRightAngle);
+    Serial.printf("  >> Phai (IO3) -> %d do\n", currentRightAngle);
+}
+
+void writeBoth(int angle) {
+    currentLeftAngle = constrain(angle, 0, 180);
+    currentRightAngle = constrain(angle, 0, 180);
+    servoLeft.write(currentLeftAngle);
+    servoRight.write(currentRightAngle);
+    Serial.printf("  >> Ca 2 (IO2, IO3) -> %d do\n", currentLeftAngle);
+}
+
+void writeActive(int angle) {
+    if (activeTarget == 'L') writeLeft(angle);
+    else if (activeTarget == 'R') writeRight(angle);
+    else writeBoth(angle);
+}
+
+void adjustActive(int step) {
+    if (activeTarget == 'L') {
+        writeLeft(currentLeftAngle + step);
+    } else if (activeTarget == 'R') {
+        writeRight(currentRightAngle + step);
+    } else {
+        // Tăng/giảm cả 2 từ góc hiện hành của mỗi con
+        int targetL = currentLeftAngle + step;
+        int targetR = currentRightAngle + step;
+        writeLeft(targetL);
+        writeRight(targetR);
+    }
 }
 
 // ---- Các hành động test ----
@@ -71,6 +133,8 @@ void actionSweep() {
         servoRight.write(a);
         delay(30);
     }
+    currentLeftAngle = 0;
+    currentRightAngle = 0;
     Serial.println(F("  >> Xong."));
 }
 
@@ -84,8 +148,7 @@ void actionWave() {
         servoRight.write(30);
         delay(300);
     }
-    servoLeft.write(0);
-    servoRight.write(0);
+    writeBoth(0);
     Serial.println(F("  >> Xong."));
 }
 
@@ -102,8 +165,7 @@ void actionClap() {
         servoRight.write(90);
         delay(200);
     }
-    servoLeft.write(0);
-    servoRight.write(0);
+    writeBoth(0);
     Serial.println(F("  >> Xong."));
 }
 
@@ -112,14 +174,12 @@ void actionShrug() {
     servoLeft.write(45);
     servoRight.write(45);
     delay(600);
-    servoLeft.write(0);
-    servoRight.write(0);
+    writeBoth(0);
     Serial.println(F("  >> Xong."));
 }
 
 void actionReset() {
-    servoLeft.write(0);
-    servoRight.write(0);
+    writeBoth(0);
     Serial.println(F("[0] Reset -> ca 2 ve 0 do."));
 }
 
@@ -132,31 +192,82 @@ void processCommand(String cmd) {
         char ch = cmd.charAt(i);
         if (ch >= 32 && ch <= 126) c += ch;
     }
+    c.trim();
     c.toUpperCase();
     if (c.length() == 0) return;
 
     Serial.printf("\n> %s\n", c.c_str());
 
-    // Lệnh số: 0-4
+    // 1. Chuyển đổi mục tiêu điều khiển nhanh
+    if (c == "L") {
+        activeTarget = 'L';
+        Serial.printf("  >> Muc tieu: TRAI (IO2) | Goc hien tai: %d do\n", currentLeftAngle);
+        return;
+    }
+    if (c == "R") {
+        activeTarget = 'R';
+        Serial.printf("  >> Muc tieu: PHAI (IO3) | Goc hien tai: %d do\n", currentRightAngle);
+        return;
+    }
+    if (c == "B") {
+        activeTarget = 'B';
+        Serial.printf("  >> Muc tieu: CA 2 | Goc: Trai=%d, Phai=%d\n", currentLeftAngle, currentRightAngle);
+        return;
+    }
+
+    // 2. Tinh chỉnh tăng/giảm góc (+/- hoặc [/])
+    if (c == "+") {
+        adjustActive(5);
+        return;
+    }
+    if (c == "-") {
+        adjustActive(-5);
+        return;
+    }
+    if (c == "]") {
+        adjustActive(1);
+        return;
+    }
+    if (c == "[") {
+        adjustActive(-1);
+        return;
+    }
+
+    // 3. Nhập số góc trực tiếp (VD: "90" -> quay servo mục tiêu hiện tại đến 90)
+    bool isNumeric = true;
+    for (unsigned int i = 0; i < c.length(); i++) {
+        if (!isDigit(c.charAt(i))) {
+            isNumeric = false;
+            break;
+        }
+    }
+    if (isNumeric && c.length() > 0) {
+        int angle = c.toInt();
+        writeActive(angle);
+        return;
+    }
+
+    // 4. Các lệnh preset cũ & Điều khiển gán trực tiếp (L<goc>, R<goc>, B<goc>)
     if (c == "0")      { actionReset(); }
     else if (c == "1") { actionSweep(); }
     else if (c == "2") { actionWave(); }
     else if (c == "3") { actionClap(); }
     else if (c == "4") { actionShrug(); }
     else if (c == "?") { printHelp(); }
-    // Lệnh chữ + số: L R B
     else if (c.startsWith("L")) {
+        activeTarget = 'L';
         int angle = c.substring(1).toInt();
-        setServoAngle(servoLeft, "Trai(IO2)", angle);
+        writeLeft(angle);
     }
     else if (c.startsWith("R")) {
+        activeTarget = 'R';
         int angle = c.substring(1).toInt();
-        setServoAngle(servoRight, "Phai(IO3)", angle);
+        writeRight(angle);
     }
     else if (c.startsWith("B")) {
+        activeTarget = 'B';
         int angle = c.substring(1).toInt();
-        setServoAngle(servoLeft, "Trai(IO2)", angle);
-        setServoAngle(servoRight, "Phai(IO3)", angle);
+        writeBoth(angle);
     }
     else {
         Serial.println(F("  ?? Lenh sai. Go ? de xem menu."));
@@ -194,8 +305,7 @@ void setup() {
     }
 
     // Về vị trí 0° ban đầu
-    servoLeft.write(0);
-    servoRight.write(0);
+    writeBoth(0);
     Serial.println(F("\n  Vi tri ban dau: 0 do"));
 
     // Auto-test
