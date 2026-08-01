@@ -33,13 +33,13 @@
 #define SERVO_RIGHT_PIN    3   // Servo tay phải  (cũ: 2)
 
 // Vùng hoạt động an toàn & góc mặc định cho Servo
-#define SERVO_LEFT_MIN     65
-#define SERVO_LEFT_MAX     110
-#define SERVO_LEFT_INIT    110
+#define SERVO_LEFT_MIN     45
+#define SERVO_LEFT_MAX     105
+#define SERVO_LEFT_INIT    55
 
-#define SERVO_RIGHT_MIN    55
-#define SERVO_RIGHT_MAX    105
-#define SERVO_RIGHT_INIT   55
+#define SERVO_RIGHT_MIN    65
+#define SERVO_RIGHT_MAX    130
+#define SERVO_RIGHT_INIT   110
 
 // ============================================================
 // AUDIO: Codec ES8311 TÍCH HỢP TRÊN BOARD (mic + loa qua 1 codec)

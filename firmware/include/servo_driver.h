@@ -56,7 +56,7 @@ public:
             for (int i = 0; i < 2; i++) {
                 writeRightSafe(100);
                 delay(300);
-                writeRightSafe(60);
+                writeRightSafe(75); // An toàn cho tay phải (min 65)
                 delay(300);
             }
             writeRightSafe(SERVO_RIGHT_INIT);
@@ -65,7 +65,7 @@ public:
             for (int i = 0; i < 2; i++) {
                 writeBothSafe(100, 100);
                 delay(300);
-                writeBothSafe(70, 60);
+                writeBothSafe(70, 75); // An toàn cho cả 2 bên
                 delay(300);
             }
             resetPosition();

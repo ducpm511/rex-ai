@@ -175,7 +175,7 @@ void actionWave() {
         writeBoth(100);
         delay(300);
         writeLeft(70);
-        writeRight(60);
+        writeRight(75); // Tay phải tối thiểu là 65, nên dùng 75
         delay(300);
     }
     writeLeft(SERVO_LEFT_INIT);
