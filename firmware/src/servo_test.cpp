@@ -376,10 +376,8 @@ void setup() {
     writeRight(SERVO_RIGHT_INIT);
     Serial.printf("\n  Vi tri khoi dau an toan: Trai=%d, Phai=%d\n", SERVO_LEFT_INIT, SERVO_RIGHT_INIT);
 
-    // Auto-test quét trong vùng an toàn
-    Serial.println(F("\nAuto-test: Sweep an toan..."));
-    delay(500);
-    actionSweep();
+    // Bỏ auto-test quét lúc khởi động theo yêu cầu để giữ yên góc 110 và 55
+    delay(100);
 
     Serial.println(F("\nSan sang! Go ? de xem menu.\n"));
     printHelp();
