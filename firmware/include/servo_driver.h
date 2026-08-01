@@ -127,7 +127,7 @@ public:
             writeLeftSafe(SERVO_LEFT_INIT);
             writeRightSafe(65);
             delay(300);
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 2; i++) {
                 writeRightSafe(80);
                 delay(300);
                 writeRightSafe(65);

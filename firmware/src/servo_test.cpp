@@ -7,8 +7,8 @@
 //   - Tay Trái (IO2): 45° đến 105° (Mặc định duỗi thẳng: 55°)
 //   - Tay Phải (IO3): 65° đến 130° (Mặc định duỗi thẳng: 110°)
 // ============================================================
-// DANH SÁCH PHÍM TEST HÀNH ĐỘNG (Gõ xong nhấn Enter):
-//   1 -> Chào hỏi (wave_hello)
+// DANH SÁCH LỆNH TEST (Gõ xong nhấn Enter):
+//   1 -> Chào hỏi (wave_hello) - Lắc 2 lần
 //   2 -> Tập thể dục (exercise)
 //   3 -> Cổ vũ / Năng động (cheer)
 //   4 -> Làm nũng / Bị chọc ghẹo (cute)
@@ -16,6 +16,13 @@
 //   6 -> Quét kiểm tra góc (sweep)
 //   0 -> Reset về vị trí duỗi thẳng ban đầu (Trái 55, Phải 110)
 //   ? -> Hiện lại menu này
+//
+// LỆNH NHẬP GÓC TỰ DO ĐỂ DÒ GÓC:
+//   L<goc>        → Xoay tay TRÁI (VD: L90)
+//   R<goc>        → Xoay tay PHẢI (VD: R80)
+//   B<goc>        → Xoay CẢ 2 tay cùng góc (VD: B90)
+//   L<gocL> R<gocR> → Xoay độc lập cả 2 tay (VD: L90 R80)
+//   <gocL>,<gocR>   → Nhập nhanh 2 góc cách nhau dấu phẩy (VD: 90,80)
 // ============================================================
 
 #include <Arduino.h>
@@ -59,33 +66,55 @@ void writeBoth(int leftAngle, int rightAngle) {
 
 // ---- Hàm tiện ích ----
 
+int parseAngleAfterChar(const String& str, char prefix) {
+    int idx = str.indexOf(prefix);
+    if (idx < 0) return -1;
+    String valStr = "";
+    for (unsigned int i = idx + 1; i < str.length(); i++) {
+        char ch = str.charAt(i);
+        if (isDigit(ch)) {
+            valStr += ch;
+        } else if (valStr.length() > 0) {
+            break;
+        }
+    }
+    if (valStr.length() > 0) return valStr.toInt();
+    return -1;
+}
+
 void printHelp() {
     Serial.println(F(""));
     Serial.println(F("======= REX AI - SERVO ACTION TESTER ======="));
     Serial.printf("  [TRANG THAI] | Trai: %d° | Phai: %d°\n", currentLeftAngle, currentRightAngle);
     Serial.println(F("--------------------------------------------"));
-    Serial.println(F("  1  -> Chào hỏi (wave_hello)"));
+    Serial.println(F("  1  -> Chào hỏi (wave_hello) - Lac 2 lan"));
     Serial.println(F("  2  -> Tập thể dục (exercise)"));
     Serial.println(F("  3  -> Cổ vũ / Năng động (cheer)"));
     Serial.println(F("  4  -> Làm nũng / Bị chọc ghẹo (cute)"));
     Serial.println(F("  5  -> Bắt chước chim cánh cụt (penguin)"));
     Serial.println(F("  6  -> Quét kiểm tra góc (sweep)"));
     Serial.println(F("  0  -> Reset cả 2 về tư thế duỗi thẳng nghỉ (55, 110)"));
+    Serial.println(F("--------------------------------------------"));
+    Serial.println(F("  L<goc> R<goc> -> Set doc lap 2 ben (VD: L90 R80)"));
+    Serial.println(F("  <gocL>,<gocP> -> Nhap nhanh 2 goc cach nhau dau phay (VD: 90,80)"));
+    Serial.println(F("  L<goc>  -> Quay servo Trai (VD: L90)"));
+    Serial.println(F("  R<goc>  -> Quay servo Phai (VD: R80)"));
+    Serial.println(F("  B<goc>  -> Quay ca 2 ve cung 1 goc (VD: B90)"));
     Serial.println(F("  ?  -> Hiện lại menu này"));
     Serial.println(F("============================================"));
-    Serial.println(F("  Go số xong nhan Enter!"));
+    Serial.println(F("  Go lenh xong nhan Enter!"));
     Serial.println(F(""));
 }
 
 // ---- Các hành động test chi tiết ----
 
-// 1. Chào hỏi
+// 1. Chào hỏi (2 lần lắc)
 void actionWaveHello() {
     Serial.println(F("\n[1] Hanh dong: CHAO HOI (wave_hello)"));
     writeLeft(SERVO_LEFT_INIT);
     writeRight(65);
     delay(300);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) { // Sửa lại thành lắc 2 lần theo yêu cầu
         writeRight(80);
         delay(300);
         writeRight(65);
@@ -98,28 +127,20 @@ void actionWaveHello() {
 // 2. Tập thể dục
 void actionExercise() {
     Serial.println(F("\n[2] Hanh dong: TAP THE DUC (exercise)"));
-    // Bước 1: Trái 80, Phải 90
     writeBoth(80, 90);
     delay(500);
-    // Bước 2: Trái 105, Phải 65
     writeBoth(105, 65);
     delay(500);
-    // Bước 3: Trái 80, Phải 90
     writeBoth(80, 90);
     delay(500);
-    // Bước 4: Trái 105, Phải 110
     writeBoth(105, 110);
     delay(500);
-    // Bước 5: Trái 80, Phải 90
     writeBoth(80, 90);
     delay(500);
-    // Bước 6: Trái 55, Phải 65
     writeBoth(55, 65);
     delay(500);
-    // Bước 7: Trái 80, Phải 90
     writeBoth(80, 90);
     delay(500);
-    // Bước 8: Trái 55, Phải 110 (về vị trí mặc định)
     writeBoth(55, 110);
     Serial.println(F("  >> Hoan thanh."));
 }
@@ -219,6 +240,42 @@ void processCommand(String cmd) {
 
     Serial.printf("\n> %s\n", c.c_str());
 
+    // --- A. Lệch/Dò góc: L<gocL> R<gocR> ---
+    int lIdx = c.indexOf('L');
+    int rIdx = c.indexOf('R');
+    if (lIdx >= 0 && rIdx >= 0) {
+        int lVal = parseAngleAfterChar(c, 'L');
+        int rVal = parseAngleAfterChar(c, 'R');
+        if (lVal >= 0 && rVal >= 0) {
+            writeLeft(lVal);
+            writeRight(rVal);
+            return;
+        }
+    }
+
+    // --- B. Lệch/Dò góc bằng dấu phẩy: <gocL>,<gocR> ---
+    int commaIdx = c.indexOf(',');
+    if (commaIdx >= 0) {
+        String first = c.substring(0, commaIdx);
+        String second = c.substring(commaIdx + 1);
+        first.trim();
+        second.trim();
+        bool isNum1 = (first.length() > 0);
+        for (unsigned int i = 0; i < first.length(); i++) {
+            if (!isDigit(first.charAt(i))) { isNum1 = false; break; }
+        }
+        bool isNum2 = (second.length() > 0);
+        for (unsigned int i = 0; i < second.length(); i++) {
+            if (!isDigit(second.charAt(i))) { isNum2 = false; break; }
+        }
+        if (isNum1 && isNum2) {
+            writeLeft(first.toInt());
+            writeRight(second.toInt());
+            return;
+        }
+    }
+
+    // --- C. Phím nóng test hành động preset hoặc lệnh lẻ ---
     if (c == "1")      { actionWaveHello(); }
     else if (c == "2") { actionExercise(); }
     else if (c == "3") { actionCheer(); }
@@ -227,8 +284,20 @@ void processCommand(String cmd) {
     else if (c == "6") { actionSweep(); }
     else if (c == "0") { actionReset(); }
     else if (c == "?") { printHelp(); }
+    else if (c.startsWith("L")) {
+        int angle = c.substring(1).toInt();
+        writeLeft(angle);
+    }
+    else if (c.startsWith("R")) {
+        int angle = c.substring(1).toInt();
+        writeRight(angle);
+    }
+    else if (c.startsWith("B")) {
+        int angle = c.substring(1).toInt();
+        writeBoth(angle, angle);
+    }
     else {
-        Serial.println(F("  ?? Phím không hợp lệ. Gõ ? rồi Enter để xem menu."));
+        Serial.println(F("  ?? Lenh sai. Go ? de xem menu."));
     }
 }
 
