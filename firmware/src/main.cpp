@@ -359,6 +359,7 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
             if (audio.startMusic()) {
                 display.drawFace("excited");
                 display.showStatusText("Dang phat nhac - Cham: bai ke | BOOT: dung", TFT_CYAN);
+                servo.startDance(); // Kích hoạt vẫy tay khi hát nhạc
                 currentState = STATE_IDLE;
                 return; // loop() sẽ tự chạy musicLoop()
             } else {
@@ -388,6 +389,7 @@ void loop() {
     //    - Giữ nút BOOT  -> dừng nhạc
     if (audio.isMusicPlaying()) {
         audio.musicLoop();
+        servo.update(); // Cập nhật chuyển động vẫy tay không chặn (dancing)
 
         if (display.isTouched()) {
             audio.nextMusic();
@@ -395,6 +397,7 @@ void loop() {
         }
         if (digitalRead(BUTTON_PIN) == LOW) {
             audio.stopMusic();
+            servo.stopDance(); // Dừng nhảy múa, trả tay về góc khởi đầu
             display.drawFace("neutral");
             display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
             while (digitalRead(BUTTON_PIN) == LOW) delay(10);

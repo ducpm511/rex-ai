@@ -25,6 +25,11 @@ private:
         writeRightSafe(rightAngle);
     }
 
+    // Trạng thái nhảy múa không chặn (Non-blocking dancing state)
+    bool isDancing = false;
+    unsigned long lastDanceUpdate = 0;
+    int danceStep = 0;
+
 public:
     void init() {
         ESP32PWM::allocateTimer(0);
@@ -40,6 +45,33 @@ public:
 
     void resetPosition() {
         writeBothSafe(SERVO_LEFT_INIT, SERVO_RIGHT_INIT);
+    }
+
+    void startDance() {
+        isDancing = true;
+        danceStep = 0;
+        lastDanceUpdate = millis();
+    }
+
+    void stopDance() {
+        isDancing = false;
+        resetPosition();
+    }
+
+    void update() {
+        if (!isDancing) return;
+        if (millis() - lastDanceUpdate >= 500) { // Mỗi 500ms chuyển động tay trái/phải so le
+            lastDanceUpdate = millis();
+            if (danceStep == 0) {
+                // Nhấc tay trái lên (95), tay phải hạ xuống (80)
+                writeBothSafe(95, 80);
+                danceStep = 1;
+            } else {
+                // Tay trái hạ xuống (70), tay phải nhấc lên (110)
+                writeBothSafe(70, 110);
+                danceStep = 0;
+            }
+        }
     }
 
     void executeAction(const String& action) {
