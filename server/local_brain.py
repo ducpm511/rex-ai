@@ -152,6 +152,25 @@ def _solve_math(text: str):
 # LƯU Ý thứ tự: rule khớp trước sẽ thắng, nên đặt lệnh cụ thể lên trên.
 # ------------------------------------------------------------
 _RULES = [
+    # --- CÁC HÀNH ĐỘNG ĐẶC BIỆT MỚI THÊM ---
+    # 1. Tập thể dục (hãy vận động, hãy tập thể dục, hướng dẫn tập thể dục, thể thao, khuyên khi mệt mỏi)
+    (["hãy vận động", "hãy tập thể dục", "hướng dẫn tập thể dục", "thể thao",
+      "làm gì khi mệt mỏi", "lời khuyên khi mệt mỏi"],
+     "Hãy làm theo mình nhé", "happy", "exercise"),
+
+    # 2. Cỗ vũ / Năng động (yêu cầu cỗ vũ, cỗ vũ đi, làm vẻ năng động)
+    (["làm vẻ năng động", "làm nũng vẻ năng động", "yêu cầu cỗ vũ", "yêu cầu cổ vũ",
+      "cỗ vũ đi", "cổ vũ đi", "cỗ vũ", "cổ vũ"],
+     " ", "excited", "cheer"),
+
+    # 3. Làm nũng / Bị chọc ghẹo (hãy làm nũng, làm nũng đi, làm nũng, bị chọc ghẹo, trêu chọc)
+    (["bị chọc ghẹo", "chọc ghẹo", "hãy làm nũng", "làm nũng đi", "làm nũng"],
+     " ", "love", "cute"),
+
+    # 4. Bắt chước chim cánh cụt (bắt chước chim cánh cụt, bắt chước dáng đi chim cánh cụt, cánh cụt)
+    (["bắt chước chim cánh cụt", "bắt chước dáng đi chim cánh cụt", "cánh cụt"],
+     " ", "surprised", "penguin"),
+
     # --- LỆNH ĐIỀU KHIỂN ---
     (["phát nhạc", "mở nhạc", "bật nhạc", "nghe nhạc", "chơi nhạc",
       "mở bài hát", "phát bài hát", "cho nghe nhạc"],
@@ -179,7 +198,7 @@ _RULES = [
     (["tạm biệt", "bye", "chào tạm biệt", "gặp lại"],
      "Tạm biệt bạn nhé, hẹn gặp lại!", "happy", "wave_right"),
     (["xin chào", "chào bạn", "chào rex", "hello", "hi", "a lô", "alo"],
-     "Xin chào bạn! Rất vui được gặp bạn.", "happy", "wave_both"),
+     "Xin chào bạn! Rất vui được gặp bạn.", "happy", "wave_hello"),
     (["tên gì", "tên là gì", "bạn là ai", "mày là ai", "giới thiệu"],
      "Mình là Rex, robot học tập thân thiện của bạn!", "happy", "raise_both"),
     (["khỏe không", "có khỏe", "thế nào rồi", "ổn không"],

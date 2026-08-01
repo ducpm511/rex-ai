@@ -123,6 +123,64 @@ public:
             delay(400);
             resetPosition();
         }
+        else if (action == "wave_hello") {
+            writeLeftSafe(SERVO_LEFT_INIT);
+            writeRightSafe(65);
+            delay(300);
+            for (int i = 0; i < 3; i++) {
+                writeRightSafe(80);
+                delay(300);
+                writeRightSafe(65);
+                delay(300);
+            }
+            writeRightSafe(130);
+        }
+        else if (action == "exercise") {
+            writeBothSafe(80, 90);
+            delay(500);
+            writeBothSafe(105, 65);
+            delay(500);
+            writeBothSafe(80, 90);
+            delay(500);
+            writeBothSafe(105, 110);
+            delay(500);
+            writeBothSafe(80, 90);
+            delay(500);
+            writeBothSafe(55, 65);
+            delay(500);
+            writeBothSafe(80, 90);
+            delay(500);
+            writeBothSafe(55, 110);
+        }
+        else if (action == "cheer") {
+            for (int i = 0; i < 3; i++) {
+                writeBothSafe(105, 65);
+                delay(250);
+                writeBothSafe(70, 100);
+                delay(250);
+            }
+            writeBothSafe(SERVO_LEFT_INIT, SERVO_RIGHT_INIT);
+        }
+        else if (action == "cute") {
+            for (int i = 0; i < 3; i++) {
+                writeBothSafe(70, 80);
+                delay(300);
+                writeBothSafe(55, 110);
+                delay(300);
+            }
+        }
+        else if (action == "penguin") {
+            writeLeftSafe(55);
+            writeRightSafe(80);
+            delay(500);
+            for (int i = 0; i < 3; i++) {
+                writeBothSafe(70, 110);
+                delay(500);
+                writeBothSafe(55, 80);
+                delay(500);
+            }
+            writeBothSafe(55, 110);
+        }
         else { // "none"
             resetPosition();
         }

@@ -69,7 +69,10 @@ def _gemini_generate(contents):
 VALID_EMOTIONS = ["neutral", "happy", "thinking", "surprised", "sad", "angry", "excited", "love", "tired"]
 # "play_music" chỉ dùng cho lệnh local (local_brain), KHÔNG đưa vào SYSTEM_PROMPT
 # để Gemini không tự ý phát nhạc; vẫn liệt kê ở đây để qua được bước validate.
-VALID_ACTIONS = ["none", "wave_left", "wave_right", "wave_both", "raise_both", "clap", "shrug", "play_music"]
+VALID_ACTIONS = [
+    "none", "wave_left", "wave_right", "wave_both", "raise_both", "clap", "shrug", "play_music",
+    "wave_hello", "exercise", "cheer", "cute", "penguin"
+]
 MAX_ANSWER_LENGTH = 250  # Ký tự tối đa cho câu trả lời (chống tràn RAM ESP32)
 
 class AskTextRequest(BaseModel):
