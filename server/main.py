@@ -71,7 +71,7 @@ VALID_EMOTIONS = ["neutral", "happy", "thinking", "surprised", "sad", "angry", "
 # để Gemini không tự ý phát nhạc; vẫn liệt kê ở đây để qua được bước validate.
 VALID_ACTIONS = [
     "none", "wave_left", "wave_right", "wave_both", "raise_both", "clap", "shrug", "play_music",
-    "wave_hello", "exercise", "cheer", "cute", "penguin"
+    "wave_hello", "exercise", "cheer", "cute", "penguin", "dance"
 ]
 MAX_ANSWER_LENGTH = 250  # Ký tự tối đa cho câu trả lời (chống tràn RAM ESP32)
 

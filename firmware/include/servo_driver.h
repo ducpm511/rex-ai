@@ -50,6 +50,8 @@ private:
     unsigned long lastDanceUpdate = 0;
     int danceStep = 0;
 
+    bool isDancingTrend = false;
+
 public:
     void init() {
         ESP32PWM::allocateTimer(0);
@@ -76,6 +78,47 @@ public:
     void stopDance() {
         isDancing = false;
         resetPosition();
+    }
+
+    void startDanceTrend() {
+        isDancingTrend = true;
+    }
+
+    void stopDanceTrend() {
+        isDancingTrend = false;
+        resetPosition();
+    }
+
+    void updateTrend(unsigned long elapsed) {
+        if (!isDancingTrend) return;
+        
+        // 1. Dừng lần 1 (2.5s - 3.5s): Đỉnh trái (100), đáy phải (65)
+        if (elapsed >= 2500 && elapsed < 3500) {
+            writeBothSafe(100, 65);
+            return;
+        }
+        
+        // 2. Dừng lần 2 (5.5s - 6.5s): Đáy trái (55), đỉnh phải (110)
+        if (elapsed >= 5500 && elapsed < 6500) {
+            writeBothSafe(55, 110);
+            return;
+        }
+        
+        // 3. Thời gian nhảy thực tế (loại bỏ các khoảng dừng để nhịp liên tục)
+        unsigned long activeTime = elapsed;
+        if (elapsed >= 3500 && elapsed < 5500) {
+            activeTime -= 1000; // bù khoảng dừng lần 1 (1s)
+        } else if (elapsed >= 6500) {
+            activeTime -= 2000; // bù cả hai khoảng dừng (2s)
+        }
+        
+        // Nhịp quét chậm lại một xíu: 200ms mỗi bước
+        int step = (activeTime / 200) % 2;
+        if (step == 0) {
+            writeBothSafe(70, 110);
+        } else {
+            writeBothSafe(55, 80);
+        }
     }
 
     void update() {
