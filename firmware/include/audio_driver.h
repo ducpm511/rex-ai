@@ -447,33 +447,24 @@ public:
             Serial.println("🎵 Thẻ SD chưa sẵn sàng — không phát được nhạc trend.");
             return false;
         }
-        musicFile = SD_MMC.open("/music/trend.mp3");
-        if (!musicFile) {
-            musicFile = SD_MMC.open("/trend.mp3");
+        // Xác định đường dẫn trend.mp3 (thử /music trước, rồi thư mục gốc)
+        String trendPath = "";
+        for (const char* p : {"/music/trend.mp3", "/trend.mp3"}) {
+            File tf = SD_MMC.open(p);
+            bool ok = tf && !tf.isDirectory();
+            if (tf) tf.close();
+            if (ok) { trendPath = p; break; }
         }
-        if (!musicFile || musicFile.isDirectory()) {
-            // Fallback sang bài đầu tiên trong playlist nếu không tìm thấy trend.mp3
-            buildPlaylist();
-            if (trackCount > 0) {
-                curTrack = 0;
-                openTrack(curTrack);
-                return musicPlaying;
-            }
-            Serial.println("🎵 Không mở được /music/trend.mp3 hoặc /trend.mp3");
-            return false;
+        if (trendPath.length() == 0) {
+            // Fallback sang playlist thường nếu không có trend.mp3
+            Serial.println("🎵 Không tìm thấy trend.mp3 -> phát playlist thường");
+            return startMusic();
         }
-        digitalWrite(AMP_EN_PIN, LOW); // bật amp
-        delay(10);
-        musicSrc = new AudioFileSourceFSFile(musicFile);
-        musicOut = new ES8311Output();
-        musicGen = new AudioGeneratorMP3();
-        if (musicGen->begin(musicSrc, musicOut)) {
-            musicPlaying = true;
-            Serial.println("🎵 Đang phát nhạc trend: /music/trend.mp3");
-        } else {
-            Serial.println("❌ Không giải mã được MP3 trend!");
-            stopDecoder();
-        }
+        // Phát như playlist 1 bài (dùng openTrack: mở theo đường dẫn, bỏ ID3, đọc đủ byte)
+        playlist[0] = trendPath;
+        trackCount = 1;
+        curTrack = 0;
+        openTrack(0);
         return musicPlaying;
     }
 

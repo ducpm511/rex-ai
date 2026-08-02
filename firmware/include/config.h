@@ -19,7 +19,7 @@
   #define SERVER_URL        "http://192.168.1.169:8000/ask-audio"
 #else
   #define SERVER_HOST       "rex-ai-mlc3.onrender.com"
-//   #define SERVER_PORT       443
+  #define SERVER_PORT       443
   #define USE_SSL           true
   #define SERVER_URL        "https://rex-ai-mlc3.onrender.com/ask-audio"
 

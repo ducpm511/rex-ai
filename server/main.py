@@ -3,6 +3,7 @@ import json
 import base64
 import logging
 from io import BytesIO
+from datetime import datetime, timezone, timedelta
 from fastapi import FastAPI, HTTPException, UploadFile, File, Response
 from pydantic import BaseModel
 import google.generativeai as genai
@@ -90,6 +91,15 @@ class RobotResponse(BaseModel):
 # ============================================================
 # SYSTEM PROMPT (ĐẠO DIỄN AI)
 # ============================================================
+_WEEKDAYS_VI = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
+
+def current_datetime_vi() -> str:
+    """Ngày giờ hiện tại theo múi giờ Việt Nam (UTC+7) — chèn vào prompt cho Gemini.
+    Gemini KHÔNG tự biết ngày thật nên phải cung cấp, nếu không nó sẽ bịa."""
+    now = datetime.now(timezone(timedelta(hours=7)))
+    return f"{_WEEKDAYS_VI[now.weekday()]}, ngày {now.day} tháng {now.month} năm {now.year}, {now.hour:02d}:{now.minute:02d}"
+
+
 SYSTEM_PROMPT = """Bạn là robot giáo dục thân thiện nói tiếng Việt.
 Luôn trả về JSON hợp lệ, không markdown, không giải thích ngoài JSON.
 Schema: {"text": string, "emotion": "neutral" | "happy" | "thinking" | "surprised" | "sad" | "angry" | "excited" | "love" | "tired", "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"}
@@ -132,7 +142,7 @@ def validate_gemini_output(ai_data: dict) -> tuple[str, str, str]:
 
 async def call_gemini(user_text: str) -> tuple[str, str, str]:
     """Gọi Gemini API, parse JSON và validate. Trả về (answer, emotion, action)."""
-    prompt = f"{SYSTEM_PROMPT}\n\nNgười dùng nói: {user_text}"
+    prompt = f"{SYSTEM_PROMPT}\n\nBây giờ là: {current_datetime_vi()} (dùng khi được hỏi ngày/giờ).\n\nNgười dùng nói: {user_text}"
 
     response = _gemini_generate(prompt)
 
@@ -239,7 +249,9 @@ Hãy nghe kĩ đoạn âm thanh tiếng Việt người dùng vừa nói trong f
   "text": "câu trả lời ngắn gọn (tối đa 3 câu tiếng Việt, tự nhiên, phù hợp học sinh)",
   "emotion": "neutral" | "happy" | "thinking" | "surprised" | "sad",
   "action": "none" | "wave_left" | "wave_right" | "wave_both" | "raise_both" | "clap" | "shrug"
-}"""
+}
+
+Bây giờ là: """ + current_datetime_vi() + """ (dùng khi được hỏi ngày/giờ)."""
 
     response = _gemini_generate([prompt, audio_part])
 

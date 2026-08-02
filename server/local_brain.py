@@ -216,10 +216,18 @@ _RULES = [
 
 
 def _match_rules(text: str):
-    norm = _norm(text)
+    # Khớp theo TỪ NGUYÊN VẸN (chuỗi từ liên tiếp), KHÔNG phải chuỗi con.
+    # Tránh lỗi: từ khóa ngắn như "hi" lọt vào giữa chữ "nhiêu", "alo" vào "..."
+    tokens = _norm(text).split()
     for keywords, answer, emotion, action in _RULES:
-        if any(kw in norm for kw in keywords):
-            return (answer, emotion, action)
+        for kw in keywords:
+            kw_tokens = _norm(kw).split()
+            m = len(kw_tokens)
+            if m == 0:
+                continue
+            for i in range(len(tokens) - m + 1):
+                if tokens[i:i + m] == kw_tokens:
+                    return (answer, emotion, action)
     return None
 
 
