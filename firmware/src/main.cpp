@@ -205,10 +205,6 @@ String urlEncode(const char* s) {
 void playTTS(const char* text) {
     if (WiFi.status() != WL_CONNECTED || !text || !text[0]) return;
 
-    uint8_t* mp3Buf = audio.getBuffer();
-    size_t cap = audio.getBufferCapacity();
-    if (!mp3Buf || cap == 0) return;
-
     WiFiClientSecure secureClient;
     WiFiClient tcpClient;
     Client* clientPtr = nullptr;
@@ -261,34 +257,20 @@ void playTTS(const char* text) {
         return;
     }
 
-    // Tải MP3 vào buffer
-    size_t got = 0;
+    // Chạy servo (nếu có) TRƯỚC khi phát tiếng
+    if (savedAction != "none" && savedAction != "play_music") {
+        triggerServoAction(savedAction);
+    }
+
+    // Phát STREAMING: vừa tải vừa giải mã -> câu dài mấy cũng đọc hết,
+    // không còn bị giới hạn bởi buffer (~96KB) như trước.
     if (isChunked) {
         ChunkedStream body(client);
-        unsigned long lastData = millis();
-        while (got < cap && millis() - lastData < 10000) {
-            int c = body.read();
-            if (c < 0) {
-                if (body.finished()) break;
-                delay(1);
-                continue;
-            }
-            mp3Buf[got++] = (uint8_t)c;
-            lastData = millis();
-        }
+        audio.playMP3Stream(body, 0);       // chunked: không biết trước độ dài
     } else {
-        size_t want = (contentLen > 0 && (size_t)contentLen < cap) ? (size_t)contentLen : cap;
-        got = client.readBytes((char*)mp3Buf, want);
+        audio.playMP3Stream(client, contentLen > 0 ? (uint32_t)contentLen : 0);
     }
-    client.stop(); // Đóng SSL trước khi decode để giải phóng ~45KB RAM
-
-    Serial.printf("🔊 TTS: tải về %u bytes MP3\n", (unsigned)got);
-    if (got > 100) {
-        if (savedAction != "none" && savedAction != "play_music") {
-            triggerServoAction(savedAction);
-        }
-        audio.playMP3(mp3Buf, got);
-    }
+    client.stop();
 }
 
 void sendAudioToServer(uint8_t* wavData, size_t wavSize) {

@@ -94,6 +94,41 @@ public:
 };
 
 // ============================================================
+// Nguồn đọc MP3 TRỰC TIẾP từ luồng mạng (WiFiClient) — vừa tải vừa phát,
+// KHÔNG cần buffer lớn -> phát được câu TTS dài bất kỳ (không bị cắt cụt).
+// ============================================================
+class AudioFileSourceStream : public AudioFileSource {
+private:
+    Stream* s;
+    uint32_t total;   // Content-Length (0 = không biết trước)
+    uint32_t pos = 0;
+public:
+    AudioFileSourceStream(Stream* st, uint32_t totalLen) : s(st), total(totalLen) {}
+    virtual uint32_t read(void* data, uint32_t len) override {
+        if (!s) return 0;
+        if (total > 0) {
+            if (pos >= total) return 0;
+            if (len > total - pos) len = total - pos;
+        }
+        uint8_t* p = (uint8_t*)data;
+        uint32_t got = 0;
+        unsigned long last = millis();
+        while (got < len) {
+            int n = s->readBytes(p + got, len - got);  // đọc bulk, chặn tới timeout stream
+            if (n > 0) { got += (uint32_t)n; last = millis(); }
+            else if (millis() - last > 4000) break;    // hết dữ liệu/timeout
+        }
+        pos += got;
+        return got;
+    }
+    virtual bool seek(int32_t, int) override { return false; } // luồng mạng: không seek được
+    virtual bool close() override { return true; }
+    virtual bool isOpen() override { return s != nullptr; }
+    virtual uint32_t getSize() override { return total; }
+    virtual uint32_t getPos() override { return pos; }
+};
+
+// ============================================================
 // AudioDriver cho board ES3C28P: codec ES8311 tích hợp
 // - Mic tích hợp trên board -> ES8311 ADC -> I2S -> ESP32
 // - ESP32 -> I2S -> ES8311 DAC -> amp (AMP_EN=GPIO1, LOW=bật) -> loa
@@ -422,6 +457,32 @@ public:
         digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp
 
         // Trả I2S về chế độ thu âm: 16kHz mono
+        i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
+    }
+
+    // ----------- Phát MP3 STREAMING trực tiếp từ luồng mạng (TTS dài) -----------
+    // Vừa tải vừa giải mã -> KHÔNG giới hạn độ dài câu nói. total = Content-Length.
+    void playMP3Stream(Stream& s, uint32_t total) {
+        Serial.printf("🔊 Stream TTS %u bytes, heap %u...\n",
+                      (unsigned)total, (unsigned)ESP.getFreeHeap());
+        digitalWrite(AMP_EN_PIN, LOW); // Bật amp
+        delay(20);
+
+        AudioFileSourceStream file(&s, total);
+        AudioFileSourceID3 src(&file); // bỏ qua ID3 nếu có
+        ES8311Output out;
+        AudioGeneratorMP3 mp3;
+
+        if (mp3.begin(&src, &out)) {
+            while (mp3.isRunning()) {
+                if (!mp3.loop()) mp3.stop();
+            }
+            Serial.println("🔊 Phát xong (stream).");
+        } else {
+            Serial.println("❌ Không giải mã được TTS MP3 (stream)!");
+        }
+
+        digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp
         i2s_set_clk(I2S_NUM_0, SAMPLE_RATE, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_MONO);
     }
 
