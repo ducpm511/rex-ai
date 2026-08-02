@@ -10,7 +10,7 @@
 #define WIFI_PASSWORD "CodeSpace2024"
 
 // Bật true để chạy Server trên Máy tính cá nhân (Local), false để chạy trên Render (Cloud)
-#define USE_LOCAL_SERVER   true
+#define USE_LOCAL_SERVER   false
 
 #if USE_LOCAL_SERVER
   #define SERVER_HOST       "192.168.1.169"
@@ -19,9 +19,12 @@
   #define SERVER_URL        "http://192.168.1.169:8000/ask-audio"
 #else
   #define SERVER_HOST       "rex-ai-mlc3.onrender.com"
-  #define SERVER_PORT       443
+//   #define SERVER_PORT       443
   #define USE_SSL           true
   #define SERVER_URL        "https://rex-ai-mlc3.onrender.com/ask-audio"
+
+//   #define SERVER_URL    "https://rex-ai-mlc3.onrender.com/ask-audio"
+//   #define SERVER_HOST   "rex-ai-mlc3.onrender.com"
 #endif
 
 #define SERVER_PATH       "/ask-audio"
