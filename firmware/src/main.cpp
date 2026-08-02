@@ -24,6 +24,35 @@ void playTTS(const char* text); // định nghĩa phía dưới (cần ChunkedSt
 // vì RAM không đủ cho 2 phiên TLS cùng lúc (esp-sha alloc fail)
 String pendingTTS = "";
 bool pendingMusic = false; // yêu cầu bắt đầu phát nhạc sau khi nói câu dẫn
+unsigned long trendStartTime = 0;
+bool isDancingTrend = false;
+
+String savedAction = "none";
+TaskHandle_t servoTaskHandle = NULL;
+String taskAction = "";
+
+void servoTask(void* pvParameters) {
+    servo.executeAction(taskAction);
+    servoTaskHandle = NULL;
+    vTaskDelete(NULL);
+}
+
+void triggerServoAction(String action) {
+    if (servoTaskHandle != NULL) {
+        vTaskDelete(servoTaskHandle);
+        servoTaskHandle = NULL;
+    }
+    taskAction = action;
+    xTaskCreatePinnedToCore(
+        servoTask,
+        "ServoTask",
+        3072,
+        NULL,
+        1,
+        &servoTaskHandle,
+        0 // Core 0
+    );
+}
 
 void setup() {
     Serial.begin(115200);
@@ -96,12 +125,11 @@ void processServerResponse(Stream& body) {
     display.drawFace(String(emotion));
     display.showStatusText(answer, TFT_CYAN);
 
-    // 2. Chạy hành động: phát nhạc (SD) hoặc cử động Servo
+    // 2. Lưu hành động để múa song song khi bắt đầu nói
+    savedAction = String(action);
     currentState = STATE_SPEAKING;
-    if (String(action) == "play_music") {
+    if (savedAction == "play_music" || savedAction == "dance") {
         pendingMusic = true;   // sẽ bắt đầu phát SAU khi nói câu dẫn (dưới)
-    } else {
-        servo.executeAction(String(action));
     }
 
     // 3. Ghi nhớ câu cần phát loa — sendAudioToServer sẽ phát SAU KHI
@@ -181,12 +209,21 @@ void playTTS(const char* text) {
     size_t cap = audio.getBufferCapacity();
     if (!mp3Buf || cap == 0) return;
 
-    WiFiClientSecure client;
-    client.setInsecure();
-    client.setTimeout(30000);
+    WiFiClientSecure secureClient;
+    WiFiClient tcpClient;
+    Client* clientPtr = nullptr;
+    if (USE_SSL) {
+        secureClient.setInsecure();
+        secureClient.setTimeout(30000);
+        clientPtr = &secureClient;
+    } else {
+        tcpClient.setTimeout(30000);
+        clientPtr = &tcpClient;
+    }
+    Client& client = *clientPtr;
 
-    if (!client.connect(SERVER_HOST, 443)) {
-        Serial.println("❌ TTS: Kết nối HTTPS thất bại!");
+    if (!client.connect(SERVER_HOST, SERVER_PORT)) {
+        Serial.println("❌ TTS: Kết nối Server thất bại!");
         return;
     }
 
@@ -247,6 +284,9 @@ void playTTS(const char* text) {
 
     Serial.printf("🔊 TTS: tải về %u bytes MP3\n", (unsigned)got);
     if (got > 100) {
+        if (savedAction != "none" && savedAction != "play_music") {
+            triggerServoAction(savedAction);
+        }
         audio.playMP3(mp3Buf, got);
     }
 }
@@ -275,17 +315,26 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
     display.showStatusText("Dang suy nghi...", TFT_YELLOW);
     display.drawFace("thinking");
 
-    // Gửi qua raw socket SSL + ghi chunked 1024B (cách này đã được kiểm chứng
-    // tránh triệt để lỗi stream write -10 của HTTPClient với payload lớn)
-    WiFiClientSecure client;
-    client.setInsecure(); // Tắt kiểm tra SSL cert
-    client.setTimeout(30000);
+    // Gửi qua raw socket (SSL hoặc TCP thường)
+    WiFiClientSecure secureClient;
+    WiFiClient tcpClient;
+    Client* clientPtr = nullptr;
+    if (USE_SSL) {
+        secureClient.setInsecure();
+        secureClient.setTimeout(30000);
+        clientPtr = &secureClient;
+        Serial.println("🌐 Đang kết nối HTTPS tới Server Render...");
+    } else {
+        tcpClient.setTimeout(30000);
+        clientPtr = &tcpClient;
+        Serial.println("🌐 Đang kết nối HTTP tới Server Local...");
+    }
+    Client& client = *clientPtr;
 
-    Serial.println("🌐 Đang kết nối HTTPS tới Server Render...");
-    if (!client.connect(SERVER_HOST, 443)) {
-        Serial.println("❌ Kết nối HTTPS thất bại!");
+    if (!client.connect(SERVER_HOST, SERVER_PORT)) {
+        Serial.println("❌ Kết nối Server thất bại!");
         display.drawFace("sad");
-        display.showStatusText("Loi ket noi SSL!", TFT_RED);
+        display.showStatusText("Loi ket noi Server!", TFT_RED);
         currentState = STATE_IDLE;
         return;
     }
@@ -359,21 +408,42 @@ void sendAudioToServer(uint8_t* wavData, size_t wavSize) {
         client.stop(); // Đóng SSL /ask-audio TRƯỚC khi mở SSL /tts (RAM chỉ đủ 1 phiên TLS)
 
         // 8. Phát giọng nói qua loa (nếu có)
-        if (pendingTTS.length() > 0) {
+        if (pendingTTS.length() > 0 && pendingTTS != " ") {
             playTTS(pendingTTS.c_str());
+            pendingTTS = "";
+        } else if (pendingTTS == " ") {
+            if (savedAction != "none" && savedAction != "play_music" && savedAction != "dance") {
+                triggerServoAction(savedAction);
+            }
             pendingTTS = "";
         }
 
         // 9. Nếu là lệnh phát nhạc -> bắt đầu phát nền (không chặn)
         if (pendingMusic) {
             pendingMusic = false;
-            if (audio.startMusic()) {
-                display.drawFace("excited");
-                display.showStatusText("Cham: doi bai | Cham giu: dung nhac", TFT_CYAN);
-                currentState = STATE_IDLE;
-                return; // loop() sẽ tự chạy musicLoop()
-            } else {
-                display.showStatusText("Chua co nhac tren the SD!", TFT_YELLOW);
+            if (savedAction == "play_music") {
+                if (audio.startMusic()) {
+                    display.drawFace("excited");
+                    display.showStatusText("Dang phat nhac - Cham: bai ke | BOOT: dung", TFT_CYAN);
+                    servo.startDance(); // Kích hoạt vẫy tay khi hát nhạc
+                    currentState = STATE_IDLE;
+                    return; // loop() sẽ tự chạy musicLoop()
+                } else {
+                    display.showStatusText("Chua co nhac tren the SD!", TFT_YELLOW);
+                }
+            } 
+            else if (savedAction == "dance") {
+                if (audio.startMusicTrend()) {
+                    display.drawFace("excited");
+                    display.showStatusText("Dang nhay theo trend...", TFT_CYAN);
+                    isDancingTrend = true;
+                    servo.startDanceTrend();
+                    trendStartTime = millis();
+                    currentState = STATE_IDLE;
+                    return;
+                } else {
+                    display.showStatusText("Thieu file /music/trend.mp3!", TFT_YELLOW);
+                }
             }
         }
 
@@ -399,24 +469,27 @@ void loop() {
     //    - Chạm giữ (~0.7s) -> dừng nhạc
     if (audio.isMusicPlaying()) {
         audio.musicLoop();
+        if (isDancingTrend) {
+            servo.updateTrend(millis() - trendStartTime);
+        } else {
+            servo.update(); // Cập nhật chuyển động vẫy tay không chặn (dancing)
+        }
 
         if (display.isTouched()) {
-            unsigned long tStart = millis();
-            bool stopped = false;
-            // Vẫn phát nhạc trong lúc chờ; đủ lâu thì dừng ngay
-            while (display.isTouched()) {
-                audio.musicLoop();
-                if (millis() - tStart >= 700) {
-                    audio.stopMusic();
-                    display.drawFace("neutral");
-                    display.showStatusText("Cham man hinh de noi!", TFT_GREEN);
-                    stopped = true;
-                    break;
-                }
-                delay(5);
-            }
-            while (display.isTouched()) delay(10); // chờ nhả tay hẳn
-            if (!stopped) audio.nextMusic();        // nhả sớm -> chuyển bài
+            audio.nextMusic();
+            isDancingTrend = false;
+            servo.stopDanceTrend();
+            servo.startDance();
+            while (display.isTouched()) delay(10); // chờ nhả tay
+        }
+        if (digitalRead(BUTTON_PIN) == LOW) {
+            audio.stopMusic();
+            isDancingTrend = false;
+            servo.stopDanceTrend();
+            servo.stopDance(); // Dừng nhảy múa, trả tay về góc khởi đầu
+            display.drawFace("neutral");
+            display.showStatusText("Cham man hinh / Nhan BOOT de noi!", TFT_GREEN);
+            while (digitalRead(BUTTON_PIN) == LOW) delay(10);
         }
         return; // không chớp mắt / thu âm khi đang phát nhạc
     }

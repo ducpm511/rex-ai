@@ -9,12 +9,23 @@
 #define WIFI_SSID     "CodeSpace"
 #define WIFI_PASSWORD "CodeSpace2024"
 
-// Server API Endpoint (Đổi IP máy tính cá nhân khi test local)
-// Ví dụ: "http://192.168.1.10:8000/ask-audio"
-#define SERVER_URL    "https://rex-ai-mlc3.onrender.com/ask-audio"
-#define SERVER_HOST   "rex-ai-mlc3.onrender.com"
-#define SERVER_PATH   "/ask-audio"
-#define SERVER_PATH_TTS "/tts"
+// Bật true để chạy Server trên Máy tính cá nhân (Local), false để chạy trên Render (Cloud)
+#define USE_LOCAL_SERVER   true
+
+#if USE_LOCAL_SERVER
+  #define SERVER_HOST       "192.168.1.169"
+  #define SERVER_PORT       8000
+  #define USE_SSL           false
+  #define SERVER_URL        "http://192.168.1.169:8000/ask-audio"
+#else
+  #define SERVER_HOST       "rex-ai-mlc3.onrender.com"
+  #define SERVER_PORT       443
+  #define USE_SSL           true
+  #define SERVER_URL        "https://rex-ai-mlc3.onrender.com/ask-audio"
+#endif
+
+#define SERVER_PATH       "/ask-audio"
+#define SERVER_PATH_TTS   "/tts"
 
 // ============================================================
 // CẤU HÌNH NGOẠI VI (PINOUT)
@@ -31,6 +42,15 @@
 // ⚠️ KHÔNG dùng GPIO 1 (là chân AMP_EN bật/tắt amp loa trên board!)
 #define SERVO_LEFT_PIN     2   // Servo tay trái  (cũ: 1 - trùng AMP_EN)
 #define SERVO_RIGHT_PIN    3   // Servo tay phải  (cũ: 2)
+
+// Vùng hoạt động an toàn & góc mặc định cho Servo
+#define SERVO_LEFT_MIN     45
+#define SERVO_LEFT_MAX     105
+#define SERVO_LEFT_INIT    55
+
+#define SERVO_RIGHT_MIN    65
+#define SERVO_RIGHT_MAX    130
+#define SERVO_RIGHT_INIT   110
 
 // ============================================================
 // AUDIO: Codec ES8311 TÍCH HỢP TRÊN BOARD (mic + loa qua 1 codec)

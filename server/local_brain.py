@@ -152,6 +152,30 @@ def _solve_math(text: str):
 # LƯU Ý thứ tự: rule khớp trước sẽ thắng, nên đặt lệnh cụ thể lên trên.
 # ------------------------------------------------------------
 _RULES = [
+    # --- CÁC HÀNH ĐỘNG ĐẶC BIỆT MỚI THÊM ---
+    # 1. Tập thể dục (hãy vận động, hãy tập thể dục, hướng dẫn tập thể dục, thể thao, khuyên khi mệt mỏi)
+    (["hãy vận động", "hãy tập thể dục", "hướng dẫn tập thể dục", "thể thao",
+      "làm gì khi mệt mỏi", "lời khuyên khi mệt mỏi"],
+     "Hãy làm theo mình nhé", "happy", "exercise"),
+
+    # 2. Cỗ vũ / Năng động (yêu cầu cỗ vũ, cỗ vũ đi, làm vẻ năng động)
+    (["năng động","làm vẻ năng động", "thể hiện năng động", "cỗ vũ cho mình đi", "yêu cầu cổ vũ",
+      "cỗ vũ đi", "cổ vũ đi", "cỗ vũ", "cổ vũ"],
+     " ", "excited", "cheer"),
+
+    # 3. Làm nũng / Bị chọc ghẹo (hãy làm nũng, làm nũng đi, làm nũng, bị chọc ghẹo, trêu chọc)
+    (["bị chọc ghẹo", "chọc ghẹo", "hãy làm nũng", "làm nũng đi", "làm nũng", "nhõng nhẽo", "bị trêu chọc", "hãy nhõng nhẽo"],
+     " ", "love", "cute"),
+
+    # 4. Bắt chước chim cánh cụt (bắt chước chim cánh cụt, bắt chước dáng đi chim cánh cụt, cánh cụt)
+    (["bắt chước chim cánh cụt", "bắt chước dáng đi chim cánh cụt", "cánh cụt"],
+     " ", "surprised", "penguin"),
+
+    # 5. Nhảy theo trend (nhảy, đú trend, nhảy theo trend)
+    (["nhảy theo trend", "nhẩy theo trend", "nhay theo trend", "đú trend", "du trend",
+      "nhảy đi", "nhẩy đi", "nhay di", "nhảy", "nhẩy", "nhay", "nhảy múa", "nhẩy múa", "múa đi"],
+     "Rex nhảy theo trend đây, cùng xem nhé!", "excited", "dance"),
+
     # --- LỆNH ĐIỀU KHIỂN ---
     (["phát nhạc", "mở nhạc", "bật nhạc", "nghe nhạc", "chơi nhạc",
       "mở bài hát", "phát bài hát", "cho nghe nhạc"],
@@ -176,10 +200,10 @@ _RULES = [
      "Hức, Rex thấy buồn ghê...", "sad", "none"),
 
     # --- CHÀO HỎI / HỎI ĐÁP CỐ ĐỊNH ---
-    (["tạm biệt", "bye", "chào tạm biệt", "gặp lại"],
-     "Tạm biệt bạn nhé, hẹn gặp lại!", "happy", "wave_right"),
+    (["tạm biệt bạn", "chào bạn tôi đi đây", "tôi đi về nhé", "chào tạm biệt", "tạm biệt", "bye bye", "bye", "gặp lại"],
+     "Tạm biệt bạn nhé, hẹn gặp lại!", "happy", "wave_hello"),
     (["xin chào", "chào bạn", "chào rex", "hello", "hi", "a lô", "alo"],
-     "Xin chào bạn! Rất vui được gặp bạn.", "happy", "wave_both"),
+     "Xin chào bạn! Rất vui được gặp bạn.", "happy", "wave_hello"),
     (["tên gì", "tên là gì", "bạn là ai", "mày là ai", "giới thiệu"],
      "Mình là Rex, robot học tập thân thiện của bạn!", "happy", "raise_both"),
     (["khỏe không", "có khỏe", "thế nào rồi", "ổn không"],
