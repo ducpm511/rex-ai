@@ -6,8 +6,11 @@
 #include <FS.h>
 #include <SD_MMC.h>
 #include <driver/i2s.h>
+#include <AudioGenerator.h>
 #include <AudioGeneratorMP3.h>
+#include <AudioGeneratorWAV.h>
 #include <AudioFileSource.h>
+#include <AudioFileSourceID3.h>
 #include <AudioFileSourcePROGMEM.h>
 #include <AudioOutput.h>
 #include "config.h"
@@ -21,11 +24,22 @@ class AudioFileSourceFSFile : public AudioFileSource {
 private:
     File f;
 public:
-    AudioFileSourceFSFile() {}
-    AudioFileSourceFSFile(File file) { f = file; }
+    // TỰ mở file bằng đường dẫn — sở hữu DUY NHẤT 1 File, KHÔNG copy đối tượng File
+    // (copy File trên ESP32 làm 2 bản đè con trỏ đọc lên nhau -> pos=-1, read=0).
+    AudioFileSourceFSFile(const char* path) { f = SD_MMC.open(path); }
     virtual ~AudioFileSourceFSFile() { if (f) f.close(); }
+    // ĐỌC ĐỦ số byte yêu cầu (SD hay trả một phần). Nếu chỉ trả một phần,
+    // bộ giải mã MP3 sẽ đói dữ liệu -> BUFLEN 3 lần -> dừng ngay (lỗi nhảy bài).
     virtual uint32_t read(void* data, uint32_t len) override {
-        return f ? f.read((uint8_t*)data, len) : 0;
+        if (!f) return 0;
+        uint8_t* p = (uint8_t*)data;
+        uint32_t got = 0;
+        while (got < len) {
+            int n = f.read(p + got, len - got);
+            if (n <= 0) break; // hết file hoặc lỗi
+            got += (uint32_t)n;
+        }
+        return got;
     }
     virtual bool seek(int32_t pos, int dir) override {
         if (!f) return false;
@@ -118,10 +132,11 @@ private:
     int trackCount = 0;
     int curTrack = 0;
     bool musicPlaying = false;
-    AudioGeneratorMP3* musicGen = nullptr;
+    AudioGenerator* musicGen = nullptr;   // MP3 hoặc WAV tùy đuôi file
     AudioFileSourceFSFile* musicSrc = nullptr;
     ES8311Output* musicOut = nullptr;
-    File musicFile;
+    unsigned long trackStartMs = 0;
+    int quickFails = 0; // đếm bài "hết" ngay tức thì (file lỗi) để tránh quay vòng vô hạn
 
     // Quét file .mp3 vào playlist (ưu tiên /music, không có thì thư mục gốc)
     void buildPlaylist() {
@@ -133,7 +148,7 @@ private:
         for (File e = d.openNextFile(); e && trackCount < MAX_TRACKS; e = d.openNextFile()) {
             String name = e.name();
             String lower = name; lower.toLowerCase();
-            if (!e.isDirectory() && lower.endsWith(".mp3")) {
+            if (!e.isDirectory() && (lower.endsWith(".mp3") || lower.endsWith(".wav"))) {
                 String base = String(dir);
                 if (!base.endsWith("/")) base += "/";
                 playlist[trackCount++] = name.startsWith("/") ? name : (base + name);
@@ -144,30 +159,53 @@ private:
 
     void stopDecoder() {
         if (musicGen) { if (musicGen->isRunning()) musicGen->stop(); delete musicGen; musicGen = nullptr; }
-        if (musicSrc) { delete musicSrc; musicSrc = nullptr; }
+        if (musicSrc) { delete musicSrc; musicSrc = nullptr; } // destructor tự đóng file
         if (musicOut) { delete musicOut; musicOut = nullptr; }
-        if (musicFile) musicFile.close();
         musicPlaying = false;
     }
 
     void openTrack(int idx) {
         stopDecoder();
         if (idx < 0 || idx >= trackCount) return;
-        musicFile = SD_MMC.open(playlist[idx]);
-        if (!musicFile || musicFile.isDirectory()) {
+
+        // FSFile tự mở file (KHÔNG copy File -> tránh lỗi pos=-1)
+        musicSrc = new AudioFileSourceFSFile(playlist[idx].c_str());
+        if (!musicSrc->isOpen()) {
             Serial.printf("🎵 Không mở được %s\n", playlist[idx].c_str());
+            stopDecoder();
             return;
         }
+        Serial.printf("🎵 File %u bytes, heap tự do %u\n",
+                      (unsigned)musicSrc->getSize(), (unsigned)ESP.getFreeHeap());
+
+        // Nhảy qua thẻ ID3v2 (đọc & seek NGAY TRÊN nguồn mà decoder dùng)
+        uint8_t hdr[10];
+        if (musicSrc->read(hdr, 10) == 10 && hdr[0] == 'I' && hdr[1] == 'D' && hdr[2] == '3') {
+            uint32_t sz = ((uint32_t)(hdr[6] & 0x7F) << 21) | ((uint32_t)(hdr[7] & 0x7F) << 14) |
+                          ((uint32_t)(hdr[8] & 0x7F) << 7)  |  (uint32_t)(hdr[9] & 0x7F);
+            musicSrc->seek(10 + sz, SEEK_SET);
+            Serial.printf("🎵 Bỏ qua thẻ ID3v2: %u bytes\n", (unsigned)(10 + sz));
+        } else {
+            musicSrc->seek(0, SEEK_SET);
+        }
+
         digitalWrite(AMP_EN_PIN, LOW); // bật amp
         delay(10);
-        musicSrc = new AudioFileSourceFSFile(musicFile);
         musicOut = new ES8311Output();
-        musicGen = new AudioGeneratorMP3();
+
+        // Chọn bộ phát theo đuôi file: .wav phát thô (bền), còn lại giải mã MP3
+        String lower = playlist[idx]; lower.toLowerCase();
+        bool isWav = lower.endsWith(".wav");
+        musicGen = isWav ? (AudioGenerator*)new AudioGeneratorWAV()
+                         : (AudioGenerator*)new AudioGeneratorMP3();
+
         if (musicGen->begin(musicSrc, musicOut)) {
             musicPlaying = true;
-            Serial.printf("🎵 Đang phát [%d/%d]: %s\n", idx + 1, trackCount, playlist[idx].c_str());
+            trackStartMs = millis();
+            Serial.printf("🎵 Đang phát [%d/%d] (%s): %s\n",
+                          idx + 1, trackCount, isWav ? "WAV" : "MP3", playlist[idx].c_str());
         } else {
-            Serial.println("❌ Không giải mã được MP3!");
+            Serial.println("❌ Không mở được bộ phát nhạc!");
             stopDecoder();
         }
     }
@@ -293,12 +331,14 @@ public:
         initSD();
     }
 
-    // Khởi tạo thẻ nhớ SD (SDIO 4-bit theo BSP ES3C28P) để phát nhạc
+    // Khởi tạo thẻ nhớ SD để phát nhạc.
+    // Dùng chế độ 1-BIT (chỉ CLK/CMD/D0) — ổn định hơn 4-bit nhiều, đủ nhanh cho MP3.
+    // (Đọc SD 4-bit dễ lỗi tín hiệu -> luồng byte sai -> libmad không giải mã được.)
     void initSD() {
-        SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0, SD_D1, SD_D2, SD_D3);
-        if (SD_MMC.begin("/sdcard", false)) {   // false = chế độ 4-bit
+        SD_MMC.setPins(SD_CLK, SD_CMD, SD_D0);
+        if (SD_MMC.begin("/sdcard", true)) {   // true = chế độ 1-bit
             sdReady = true;
-            Serial.printf("✅ Thẻ SD sẵn sàng (%llu MB)\n",
+            Serial.printf("✅ Thẻ SD sẵn sàng - 1bit (%llu MB)\n",
                           SD_MMC.cardSize() / (1024ULL * 1024ULL));
         } else {
             Serial.println("⚠️  Chưa đọc được thẻ SD (kiểm tra: đã cắm thẻ? định dạng FAT32?)");
@@ -360,10 +400,12 @@ public:
     void playMP3(uint8_t* data, size_t len) {
         if (!data || len == 0) return;
 
+        Serial.printf("🔊 Heap tự do trước khi phát: %u bytes\n", (unsigned)ESP.getFreeHeap());
         digitalWrite(AMP_EN_PIN, LOW); // Bật amp loa (LOW = bật)
         delay(20);
 
-        AudioFileSourcePROGMEM src(data, len);
+        AudioFileSourcePROGMEM file(data, len);
+        AudioFileSourceID3 src(&file); // an toàn: bỏ qua thẻ ID3 nếu có
         ES8311Output out;
         AudioGeneratorMP3 mp3;
 
@@ -374,7 +416,7 @@ public:
             }
             Serial.println("🔊 Phát xong.");
         } else {
-            Serial.println("❌ Không giải mã được MP3!");
+            Serial.println("❌ Không giải mã được MP3! (có thể thiếu RAM — xem heap ở trên)");
         }
 
         digitalWrite(AMP_EN_PIN, HIGH); // Tắt amp
@@ -392,7 +434,7 @@ public:
         }
         buildPlaylist();
         if (trackCount == 0) {
-            Serial.println("🎵 Không tìm thấy file .mp3 nào trên thẻ SD.");
+            Serial.println("🎵 Không tìm thấy file nhạc (.mp3/.wav) nào trên thẻ SD.");
             return false;
         }
         curTrack = 0;
@@ -440,6 +482,23 @@ public:
     void musicLoop() {
         if (!musicPlaying || !musicGen) return;
         if (!musicGen->loop()) {
+            // Phân biệt HẾT BÀI THẬT (đã đọc gần hết file) với LỖI GIẢI MÃ
+            // (dừng khi mới đọc được phần đầu). Nếu cả playlist đều lỗi -> dừng hẳn.
+            uint32_t pos = musicSrc ? musicSrc->getPos() : 0;
+            uint32_t sz  = musicSrc ? musicSrc->getSize() : 0;
+            Serial.printf("⏭️ loop() dừng: đọc %u/%u byte sau %lu ms\n",
+                          (unsigned)pos, (unsigned)sz, (unsigned long)(millis() - trackStartMs));
+            // pos == 0xFFFFFFFF (-1) = lỗi đọc; pos < 80% file = dừng giữa chừng = lỗi
+            bool earlyFail = (pos == 0xFFFFFFFFu) || (sz > 0 && pos < (sz / 5) * 4);
+            if (earlyFail) {
+                if (++quickFails >= trackCount) {
+                    Serial.println("❌ Không giải mã được nhạc. Hãy encode lại file: mono, 22kHz, 96kbps.");
+                    stopMusic();
+                    return;
+                }
+            } else {
+                quickFails = 0; // đã phát hết bài bình thường
+            }
             curTrack = (curTrack + 1) % trackCount;
             openTrack(curTrack);
         }
